@@ -25,11 +25,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
+          cache-on-failure: true
 
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Install Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
       - name: Build core
+        env:
+          DEVICE_ONLY: "1"
         run: core/build-ios.sh
 
       - name: Build app

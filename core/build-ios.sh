@@ -8,7 +8,9 @@ PKG="$CORE/apple"
 BUILD="$CORE/target/apple"
 cd "$CORE"
 export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-16.0}"
-for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+TARGETS="aarch64-apple-ios"
+[ -n "${DEVICE_ONLY:-}" ] || TARGETS="$TARGETS aarch64-apple-ios-sim x86_64-apple-ios"
+for t in $TARGETS; do
   cargo build --release -p mono_core --target "$t"
 done
 cargo build -p mono_core
@@ -17,10 +19,14 @@ cargo run -q -p uniffi-bindgen -- generate --library target/debug/libmono_core.d
 cp "$BUILD/gen/MonoCoreFFI.h" "$BUILD/headers/"
 cp "$BUILD/gen/MonoCoreFFI.modulemap" "$BUILD/headers/module.modulemap"
 cp "$BUILD/gen/MonochromeCore.swift" "$PKG/Sources/MonochromeCore/"
-lipo -create target/aarch64-apple-ios-sim/release/libmono_core.a target/x86_64-apple-ios/release/libmono_core.a -output "$BUILD/sim/libmono_core.a"
 XCF="$(mktemp -d)/MonoCoreFFI.xcframework"
+SIM=()
+if [ -z "${DEVICE_ONLY:-}" ]; then
+  lipo -create target/aarch64-apple-ios-sim/release/libmono_core.a target/x86_64-apple-ios/release/libmono_core.a -output "$BUILD/sim/libmono_core.a"
+  SIM=(-library "$BUILD/sim/libmono_core.a" -headers "$BUILD/headers")
+fi
 xcodebuild -create-xcframework \
   -library target/aarch64-apple-ios/release/libmono_core.a -headers "$BUILD/headers" \
-  -library "$BUILD/sim/libmono_core.a" -headers "$BUILD/headers" \
+  ${SIM[@]+"${SIM[@]}"} \
   -output "$XCF"
 cp -R "$XCF" "$PKG/"
