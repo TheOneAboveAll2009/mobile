@@ -491,7 +491,7 @@ private struct PartyChat: View {
                         .padding(.vertical, 4)
                 }
                 HStack(alignment: .bottom, spacing: 4) {
-                    TextField("", text: $text, prompt: Text("Message").foregroundStyle(Mono.faint), axis: .vertical)
+                    TextField("", text: $text, prompt: Text("Message").foregroundColor(Mono.faint), axis: .vertical)
                         .accessibilityLabel("Message")
                         .font(ThemeLook.fixed(size: 16))
                         .foregroundStyle(Mono.text)

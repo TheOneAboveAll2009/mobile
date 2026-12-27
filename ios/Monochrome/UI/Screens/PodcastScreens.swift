@@ -85,7 +85,7 @@ struct PodcastsScreen: View {
     private var field: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(Mono.muted)
-            TextField("", text: $query, prompt: Text("Search podcasts and episodes").foregroundStyle(Mono.faint))
+            TextField("", text: $query, prompt: Text("Search podcasts and episodes").foregroundColor(Mono.faint))
                 .font(ThemeLook.fixed(size: 16))
                 .foregroundStyle(Mono.text)
                 .tint(Mono.text)

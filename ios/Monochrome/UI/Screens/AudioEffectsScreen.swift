@@ -155,7 +155,7 @@ private struct EqGraph: View {
                 let x: (Double) -> CGFloat = { CGFloat(log10($0 / 20) / 3) * size.width }
                 let y: (Double) -> CGFloat = { CGFloat(0.5 - max(-range, min(range, $0)) / (2 * range)) * size.height }
                 var grid = Path()
-                for f in [50.0, 100, 200, 500, 1000, 2000, 5000, 10000] {
+                for f: Double in [50, 100, 200, 500, 1000, 2000, 5000, 10000] {
                     grid.move(to: CGPoint(x: x(f), y: 0))
                     grid.addLine(to: CGPoint(x: x(f), y: size.height))
                 }
@@ -169,10 +169,10 @@ private struct EqGraph: View {
                 zero.addLine(to: CGPoint(x: size.width, y: y(0)))
                 ctx.stroke(zero, with: .color(Mono.faint), lineWidth: 1)
                 for (f, t) in [(100.0, "100"), (1000, "1k"), (10000, "10k")] {
-                    ctx.draw(Text(t).font(ThemeLook.fixed(size: 9, weight: .medium)).foregroundStyle(Mono.faint), at: CGPoint(x: x(f) + 3, y: size.height - 6), anchor: .leading)
+                    ctx.draw(Text(t).font(ThemeLook.fixed(size: 9, weight: .medium)).foregroundColor(Mono.faint), at: CGPoint(x: x(f) + 3, y: size.height - 6), anchor: .leading)
                 }
-                ctx.draw(Text(verbatim: "+\(Int(range))").font(ThemeLook.fixed(size: 9, weight: .medium)).foregroundStyle(Mono.faint), at: CGPoint(x: 4, y: 7), anchor: .leading)
-                ctx.draw(Text(verbatim: "-\(Int(range))").font(ThemeLook.fixed(size: 9, weight: .medium)).foregroundStyle(Mono.faint), at: CGPoint(x: 4, y: size.height - 18), anchor: .leading)
+                ctx.draw(Text(verbatim: "+\(Int(range))").font(ThemeLook.fixed(size: 9, weight: .medium)).foregroundColor(Mono.faint), at: CGPoint(x: 4, y: 7), anchor: .leading)
+                ctx.draw(Text(verbatim: "-\(Int(range))").font(ThemeLook.fixed(size: 9, weight: .medium)).foregroundColor(Mono.faint), at: CGPoint(x: 4, y: size.height - 18), anchor: .leading)
                 func line(_ pts: [FreqPoint]) -> Path {
                     var p = Path()
                     for (i, pt) in pts.enumerated() {
@@ -441,7 +441,7 @@ struct AudioEffectsScreen: View {
         .onChangeCompat(of: "\(s.autoeqTarget)|\(s.autoeqBands)|\(s.autoeqMaxFreq)|\(s.autoeqSampleRate)") { fx.flush() }
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Mono.faint)
-            TextField("", text: $query, prompt: Text("Search headphone model").foregroundStyle(Mono.faint))
+            TextField("", text: $query, prompt: Text("Search headphone model").foregroundColor(Mono.faint))
                 .font(ThemeLook.fixed(size: 16)).foregroundStyle(Mono.text).tint(Mono.text)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
         }

@@ -131,7 +131,7 @@ private struct SearchField: View {
         WithPerceptionTracking {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold)).foregroundStyle(Mono.faint)
-                TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
+                TextField("", text: $text, prompt: Text(placeholder).foregroundColor(Mono.faint))
                     .accessibilityLabel(placeholder)
                     .font(ThemeLook.fixed(size: 16))
                     .foregroundStyle(Mono.text)
@@ -268,7 +268,7 @@ private struct FavoriteAlbumsPicker: View {
                             IconButton(icon: "xmark", size: 13, color: Mono.muted, frame: 32) { albums.removeAll { $0.id == album.id } }
                                 .accessibilityLabel(String(localized: "Remove \(album.title)"))
                         }
-                        TextField("", text: Binding(get: { album.description }, set: { album.description = String($0.prefix(200)) }), prompt: Text("Why is this a favorite?").foregroundStyle(Mono.faint), axis: .vertical)
+                        TextField("", text: Binding(get: { album.description }, set: { album.description = String($0.prefix(200)) }), prompt: Text("Why is this a favorite?").foregroundColor(Mono.faint), axis: .vertical)
                             .accessibilityLabel(String(localized: "Why is \(album.title) a favorite?"))
                             .font(ThemeLook.fixed(size: 14))
                             .foregroundStyle(Mono.text)

@@ -286,9 +286,9 @@ private struct ScrobbleField: View {
                 Text(label).mono(.labelMedium).foregroundStyle(Mono.muted)
                 Group {
                     if secure {
-                        SecureField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
+                        SecureField("", text: $text, prompt: Text(placeholder).foregroundColor(Mono.faint))
                     } else {
-                        TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
+                        TextField("", text: $text, prompt: Text(placeholder).foregroundColor(Mono.faint))
                     }
                 }
                 .accessibilityLabel(label)

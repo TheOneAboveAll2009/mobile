@@ -100,7 +100,7 @@ private struct SearchField: View {
         WithPerceptionTracking {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(Mono.muted)
-                TextField("", text: $query, prompt: Text(prompt).foregroundStyle(Mono.faint))
+                TextField("", text: $query, prompt: Text(prompt).foregroundColor(Mono.faint))
                     .font(ThemeLook.fixed(size: 16))
                     .foregroundStyle(Mono.text)
                     .tint(Mono.text)

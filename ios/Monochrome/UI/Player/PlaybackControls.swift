@@ -82,7 +82,7 @@ struct SleepTimerSheet: View {
                 }
                 HStack(spacing: 18) {
                     Image(systemName: "pencil").font(.system(size: 19)).foregroundStyle(Mono.muted).frame(width: 24)
-                    TextField("", text: $custom, prompt: Text("Custom minutes").foregroundStyle(Mono.faint))
+                    TextField("", text: $custom, prompt: Text("Custom minutes").foregroundColor(Mono.faint))
                         .keyboardType(.numberPad)
                         .focused($focused)
                         .mono(.bodyLarge)

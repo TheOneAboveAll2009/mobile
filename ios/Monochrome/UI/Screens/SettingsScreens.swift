@@ -536,9 +536,9 @@ private struct LoginField: View {
             HStack(spacing: 0) {
                 Group {
                     if secure {
-                        SecureField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
+                        SecureField("", text: $text, prompt: Text(placeholder).foregroundColor(Mono.faint))
                     } else {
-                        TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
+                        TextField("", text: $text, prompt: Text(placeholder).foregroundColor(Mono.faint))
                     }
                 }
                 .font(ThemeLook.fixed(size: 16))
