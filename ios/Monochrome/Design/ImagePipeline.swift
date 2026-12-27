@@ -1,4 +1,5 @@
 import ImageIO
+import Perception
 import os
 import SwiftUI
 import UIKit
@@ -143,38 +144,42 @@ struct Artwork: View {
     }
 
     var body: some View {
-        ZStack {
-            Rectangle().fill(Mono.raised)
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .transition(.opacity.animation(.easeOut(duration: 0.22)))
-            } else {
-                GeometryReader { g in
-                    Image(systemName: circle ? "person.fill" : "music.note")
-                        .font(.system(size: g.size.width * 0.4))
-                        .foregroundStyle(Mono.faint)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        WithPerceptionTracking {
+            ZStack {
+                Rectangle().fill(Mono.raised)
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .transition(.opacity.animation(.easeOut(duration: 0.22)))
+                } else {
+                    GeometryReader { g in
+                        WithPerceptionTracking {
+                            Image(systemName: circle ? "person.fill" : "music.note")
+                                .font(.system(size: g.size.width * 0.4))
+                                .foregroundStyle(Mono.faint)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
                 }
             }
-        }
-        .clipShape(ThemeLook.coverShape(circle: circle, radius: radius))
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            if image == nil, url != nil { wake += 1 }
-        }
-        .task(id: "\(url ?? "")#\(wake)") {
-            guard let url else { image = nil; return }
-            if let hit = ImagePipeline.cached(url, pixels: pixels) {
-                image = hit
-                return
+            .clipShape(ThemeLook.coverShape(circle: circle, radius: radius))
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                if image == nil, url != nil { wake += 1 }
             }
-            if image != nil { image = nil }
-            var img = await ImagePipeline.shared.image(url, pixels: pixels)
-            if img == nil, let fallback, fallback != url, !Task.isCancelled {
-                img = await ImagePipeline.shared.image(fallback, pixels: pixels)
+            .task(id: "\(url ?? "")#\(wake)") {
+                guard let url else { image = nil; return }
+                if let hit = ImagePipeline.cached(url, pixels: pixels) {
+                    image = hit
+                    return
+                }
+                if image != nil { image = nil }
+                var img = await ImagePipeline.shared.image(url, pixels: pixels)
+                if img == nil, let fallback, fallback != url, !Task.isCancelled {
+                    img = await ImagePipeline.shared.image(fallback, pixels: pixels)
+                }
+                image = img
             }
-            image = img
         }
     }
 }

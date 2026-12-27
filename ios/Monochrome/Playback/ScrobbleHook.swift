@@ -1,15 +1,15 @@
 import Foundation
 import MonochromeCore
-import Observation
+import Perception
 
 @MainActor
-@Observable
+@Perceptible
 final class ScrobbleHook {
     static let shared = ScrobbleHook()
 
-    @ObservationIgnored let core: Scrobbler
+    @PerceptionIgnored let core: Scrobbler
     private(set) var state: ScrobbleState
-    @ObservationIgnored private var last: (String, Bool)?
+    @PerceptionIgnored private var last: (String, Bool)?
 
     private init() {
         let dir = URL.applicationSupportDirectory.appending(path: "core", directoryHint: .isDirectory)

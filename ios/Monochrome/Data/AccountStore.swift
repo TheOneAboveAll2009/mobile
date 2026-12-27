@@ -1,10 +1,10 @@
 import AuthenticationServices
 import Foundation
-import Observation
+import Perception
 import UIKit
 
 @MainActor
-@Observable
+@Perceptible
 final class AccountStore {
     private(set) var user: AccountUser?
     private(set) var profile: Profile?

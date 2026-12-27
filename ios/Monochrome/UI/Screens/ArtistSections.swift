@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 struct ArtistAbout: View {
     let artist: Artist
@@ -8,34 +9,36 @@ struct ArtistAbout: View {
     @State private var showBio = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let p = extras.popularity {
-                Text("\(p)% Popularity").mono(.labelMedium).foregroundStyle(Mono.muted)
-            }
-            if let bio = extras.bio {
-                let long = bio.count > 200
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(long ? String(bio.prefix(200)).trimmingCharacters(in: .whitespacesAndNewlines) + "..." : bio)
-                        .mono(.bodyMedium).foregroundStyle(Mono.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if long {
-                        Button("Read more") { showBio = true }
-                            .font(ThemeLook.fixed(size: 14, weight: .semibold))
-                            .foregroundStyle(Mono.text)
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 12) {
+                if let p = extras.popularity {
+                    Text("\(p)% Popularity").mono(.labelMedium).foregroundStyle(Mono.muted)
+                }
+                if let bio = extras.bio {
+                    let long = bio.count > 200
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(long ? String(bio.prefix(200)).trimmingCharacters(in: .whitespacesAndNewlines) + "..." : bio)
+                            .mono(.bodyMedium).foregroundStyle(Mono.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if long {
+                            Button("Read more") { showBio = true }
+                                .font(ThemeLook.fixed(size: 14, weight: .semibold))
+                                .foregroundStyle(Mono.text)
+                        }
                     }
                 }
+                if !extras.links.isEmpty { links }
             }
-            if !extras.links.isEmpty { links }
+            .padding(.horizontal, 20)
+            .padding(.top, extras.bio == nil && extras.links.isEmpty && extras.popularity == nil ? 0 : 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .task(id: artist.id) {
+                guard let pages = model.pages else { return }
+                let e = await pages.artistExtras(id: artist.id, name: artist.name)
+                withAnimation(.easeOut(duration: 0.2)) { extras = e }
+            }
+            .sheet(isPresented: $showBio) { BioSheet(name: artist.name, bio: extras.bio ?? "", source: extras.bioSource) }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, extras.bio == nil && extras.links.isEmpty && extras.popularity == nil ? 0 : 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: artist.id) {
-            guard let pages = model.pages else { return }
-            let e = await pages.artistExtras(id: artist.id, name: artist.name)
-            withAnimation(.easeOut(duration: 0.2)) { extras = e }
-        }
-        .sheet(isPresented: $showBio) { BioSheet(name: artist.name, bio: extras.bio ?? "", source: extras.bioSource) }
     }
 
     private var links: some View {
@@ -45,21 +48,25 @@ struct ArtistAbout: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(primary, id: \.first!.service) { g in
-                    if g.count == 1 {
-                        Button { open(g[0].url) } label: { LinkChip(link: g[0], count: 1) }.buttonStyle(PressStyle())
-                    } else {
-                        Menu {
-                            Section(g[0].label) { ForEach(g, id: \.url) { l in Button(l.text) { open(l.url) } } }
-                        } label: { LinkChip(link: g[0], count: g.count) }
+                    WithPerceptionTracking {
+                        if g.count == 1 {
+                            Button { open(g[0].url) } label: { LinkChip(link: g[0], count: 1) }.buttonStyle(PressStyle())
+                        } else {
+                            Menu {
+                                Section(g[0].label) { ForEach(g, id: \.url) { l in WithPerceptionTracking { Button(l.text) { open(l.url) } } } }
+                            } label: { LinkChip(link: g[0], count: g.count) }
+                        }
                     }
                 }
                 if !rest.isEmpty {
                     Menu {
                         ForEach(rest, id: \.first!.service) { g in
-                            if g.count == 1 {
-                                Button { open(g[0].url) } label: { Label(g[0].service == "web" ? String(localized: "Websites") : g[0].label, systemImage: icon(g[0].service)) }
-                            } else {
-                                Menu(g[0].service == "web" ? String(localized: "Websites") : g[0].label) { ForEach(g, id: \.url) { l in Button(l.text) { open(l.url) } } }
+                            WithPerceptionTracking {
+                                if g.count == 1 {
+                                    Button { open(g[0].url) } label: { Label(g[0].service == "web" ? String(localized: "Websites") : g[0].label, systemImage: icon(g[0].service)) }
+                                } else {
+                                    Menu(g[0].service == "web" ? String(localized: "Websites") : g[0].label) { ForEach(g, id: \.url) { l in WithPerceptionTracking { Button(l.text) { open(l.url) } } } }
+                                }
                             }
                         }
                     } label: {
@@ -73,7 +80,7 @@ struct ArtistAbout: View {
                 }
             }
         }
-        .scrollClipDisabled()
+        .unclippedScroll()
     }
 
     private func grouped(_ links: [SocialLink]) -> [[SocialLink]] {
@@ -109,15 +116,17 @@ private struct LinkChip: View {
     let count: Int
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon(link.service)).font(.system(size: 12, weight: .semibold))
-            Text(link.label).mono(.labelLarge).lineLimit(1)
-            if count > 1 { Text(verbatim: "\(count)").mono(.labelSmall).foregroundStyle(Mono.muted) }
+        WithPerceptionTracking {
+            HStack(spacing: 6) {
+                Image(systemName: icon(link.service)).font(.system(size: 12, weight: .semibold))
+                Text(link.label).mono(.labelLarge).lineLimit(1)
+                if count > 1 { Text(verbatim: "\(count)").mono(.labelSmall).foregroundStyle(Mono.muted) }
+            }
+            .foregroundStyle(Mono.text)
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .glassField()
         }
-        .foregroundStyle(Mono.text)
-        .padding(.horizontal, 12)
-        .frame(height: 34)
-        .glassField()
     }
 }
 
@@ -128,28 +137,30 @@ private struct BioSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Artist Biography").mono(.titleLarge).foregroundStyle(Mono.text)
-                Spacer()
-                IconButton(icon: "xmark", size: 15, color: Mono.muted, frame: 40) { dismiss() }
-            }
-            .padding(.leading, 20)
-            .padding(.trailing, 8)
-            .padding(.top, 12)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(name).mono(.headlineSmall).foregroundStyle(Mono.text)
-                    Text(bio).mono(.bodyLarge).foregroundStyle(Mono.text).lineSpacing(5).textSelection(.enabled)
-                    if let source { Text("Source: \(source)").mono(.bodySmall).foregroundStyle(Mono.faint) }
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Artist Biography").mono(.titleLarge).foregroundStyle(Mono.text)
+                    Spacer()
+                    IconButton(icon: "xmark", size: 15, color: Mono.muted, frame: 40) { dismiss() }
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 20)
+                .padding(.trailing, 8)
+                .padding(.top, 12)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(name).mono(.headlineSmall).foregroundStyle(Mono.text)
+                        Text(bio).mono(.bodyLarge).foregroundStyle(Mono.text).lineSpacing(5).textSelection(.enabled)
+                        if let source { Text("Source: \(source)").mono(.bodySmall).foregroundStyle(Mono.faint) }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .sheetBackground()
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .sheetBackground()
     }
 }
 
@@ -168,28 +179,32 @@ struct PopularTracks: View {
     }
 
     var body: some View {
-        if !tracks.isEmpty {
-            let artist = page.artist
-            SectionHeader(title: String(localized: "Popular"))
-            let shown = Array(tracks.prefix(count))
-            ForEach(Array(shown.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, lead: .number(i + 1)) { player.play(tracks, start: i, from: artist.name) }
-            }
-            HStack(spacing: 4) {
-                if tracks.count > count || hasMore {
-                    Button(count < 10 ? String(localized: "Show more") : String(localized: "Load more")) { more() }
-                        .disabled(loading)
+        WithPerceptionTracking {
+            if !tracks.isEmpty {
+                let artist = page.artist
+                SectionHeader(title: String(localized: "Popular"))
+                let shown = Array(tracks.prefix(count))
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, t in
+                    WithPerceptionTracking {
+                        TrackRow(track: t, lead: .number(i + 1)) { player.play(tracks, start: i, from: artist.name) }
+                    }
                 }
-                if count > 5 {
-                    Button("Show less") { withAnimation(.spring(ratio: 0.9, stiffness: 400)) { count = 5 } }
+                HStack(spacing: 4) {
+                    if tracks.count > count || hasMore {
+                        Button(count < 10 ? String(localized: "Show more") : String(localized: "Load more")) { more() }
+                            .disabled(loading)
+                    }
+                    if count > 5 {
+                        Button("Show less") { withAnimation(.spring(ratio: 0.9, stiffness: 400)) { count = 5 } }
+                    }
+                    if loading { ProgressView().controlSize(.small).tint(Mono.muted).padding(.leading, 8) }
                 }
-                if loading { ProgressView().controlSize(.small).tint(Mono.muted).padding(.leading, 8) }
+                .buttonStyle(.plain)
+                .font(ThemeLook.fixed(size: 14, weight: .semibold))
+                .foregroundStyle(Mono.muted)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
             }
-            .buttonStyle(.plain)
-            .font(ThemeLook.fixed(size: 14, weight: .semibold))
-            .foregroundStyle(Mono.muted)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
         }
     }
 
@@ -222,35 +237,39 @@ struct InLibrarySection: View {
     @State private var open = false
 
     var body: some View {
-        let s = library.state
-        let albums = s.albums.map(\.value).filter { matches($0.artists) }
-        let tracks = s.liked.map(\.value).filter { matches($0.artists) }.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        if !albums.isEmpty || !tracks.isEmpty {
-            Button { withAnimation(.spring(ratio: 0.9, stiffness: 400)) { open.toggle() } } label: {
-                HStack {
-                    Text("In your library").mono(.titleLarge).foregroundStyle(Mono.text)
-                    Text(verbatim: "\(albums.count + tracks.count)").mono(.labelLarge).foregroundStyle(Mono.muted)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Mono.muted)
-                        .rotationEffect(.degrees(open ? 180 : 0))
+        WithPerceptionTracking {
+            let s = library.state
+            let albums = s.albums.map(\.value).filter { matches($0.artists) }
+            let tracks = s.liked.map(\.value).filter { matches($0.artists) }.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            if !albums.isEmpty || !tracks.isEmpty {
+                Button { withAnimation(.spring(ratio: 0.9, stiffness: 400)) { open.toggle() } } label: {
+                    HStack {
+                        Text("In your library").mono(.titleLarge).foregroundStyle(Mono.text)
+                        Text(verbatim: "\(albums.count + tracks.count)").mono(.labelLarge).foregroundStyle(Mono.muted)
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Mono.muted)
+                            .rotationEffect(.degrees(open ? 180 : 0))
+                    }
+                    .padding(.leading, 20)
+                    .padding(.trailing, 20)
+                    .padding(.top, 28)
+                    .padding(.bottom, 12)
+                    .contentShape(Rectangle())
                 }
-                .padding(.leading, 20)
-                .padding(.trailing, 20)
-                .padding(.top, 28)
-                .padding(.bottom, 12)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
-            if open {
-                if !albums.isEmpty {
-                    HScroller { ForEach(albums) { AlbumCard(album: $0, showArtist: false, width: 130) } }
-                        .padding(.bottom, 8)
-                }
-                ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                    TrackRow(track: t) { player.play(tracks, start: i, from: artist.name) }
+                .buttonStyle(.plain)
+                .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
+                if open {
+                    if !albums.isEmpty {
+                        HScroller { ForEach(albums) { AlbumCard(album: $0, showArtist: false, width: 130) } }
+                            .padding(.bottom, 8)
+                    }
+                    ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                        WithPerceptionTracking {
+                            TrackRow(track: t) { player.play(tracks, start: i, from: artist.name) }
+                        }
+                    }
                 }
             }
         }
@@ -267,15 +286,17 @@ struct SimilarArtistsSection: View {
     @State private var artists: [Artist] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !artists.isEmpty {
-                SectionHeader(title: String(localized: "Similar artists"))
-                HScroller { ForEach(artists) { ArtistCard(artist: $0) } }
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                if !artists.isEmpty {
+                    SectionHeader(title: String(localized: "Similar artists"))
+                    HScroller { ForEach(artists) { ArtistCard(artist: $0) } }
+                }
             }
-        }
-        .task(id: artist.id) {
-            guard let pages = model.pages else { return }
-            artists = await pages.similarArtists(ArtistRef(id: artist.id, name: artist.name), limit: 12)
+            .task(id: artist.id) {
+                guard let pages = model.pages else { return }
+                artists = await pages.similarArtists(ArtistRef(id: artist.id, name: artist.name), limit: 12)
+            }
         }
     }
 }
@@ -285,10 +306,12 @@ struct DiscographyButton: View {
     @State private var showing = false
 
     var body: some View {
-        PillButton(title: String(localized: "Download discography"), icon: "arrow.down.circle") { showing = true }
-            .padding(.horizontal, 20)
-            .padding(.top, 28)
-            .sheet(isPresented: $showing) { DiscographySheet(artist: artist) }
+        WithPerceptionTracking {
+            PillButton(title: String(localized: "Download discography"), icon: "arrow.down.circle") { showing = true }
+                .padding(.horizontal, 20)
+                .padding(.top, 28)
+                .sheet(isPresented: $showing) { DiscographySheet(artist: artist) }
+        }
     }
 }
 
@@ -306,41 +329,43 @@ private struct DiscographySheet: View {
     @State private var working = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Download Discography").mono(.titleLarge).foregroundStyle(Mono.text)
-            Text("Select which releases to download for \(artist.name):")
-                .mono(.bodyMedium).foregroundStyle(Mono.muted)
-                .padding(.top, 6)
-                .fixedSize(horizontal: false, vertical: true)
-            if let d = disco {
-                VStack(spacing: 0) {
-                    CheckRow(title: "Albums", count: d.albums.count, on: $albums)
-                    CheckRow(title: "EPs", count: d.eps.count, on: $eps)
-                    CheckRow(title: "Singles", count: d.singles.count, on: $singles)
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Download Discography").mono(.titleLarge).foregroundStyle(Mono.text)
+                Text("Select which releases to download for \(artist.name):")
+                    .mono(.bodyMedium).foregroundStyle(Mono.muted)
+                    .padding(.top, 6)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let d = disco {
+                    VStack(spacing: 0) {
+                        CheckRow(title: "Albums", count: d.albums.count, on: $albums)
+                        CheckRow(title: "EPs", count: d.eps.count, on: $eps)
+                        CheckRow(title: "Singles", count: d.singles.count, on: $singles)
+                    }
+                    .padding(.top, 12)
+                } else if failed {
+                    Text("Couldn't load releases.").mono(.bodyMedium).foregroundStyle(Mono.error).padding(.vertical, 24)
+                } else {
+                    LoadingState().frame(maxWidth: .infinity).padding(.vertical, 24)
                 }
-                .padding(.top, 12)
-            } else if failed {
-                Text("Couldn't load releases.").mono(.bodyMedium).foregroundStyle(Mono.error).padding(.vertical, 24)
-            } else {
-                LoadingState().frame(maxWidth: .infinity).padding(.vertical, 24)
+                Spacer(minLength: 12)
+                HStack(spacing: 12) {
+                    PillButton(title: String(localized: "Cancel")) { dismiss() }
+                    Spacer()
+                    if working { ProgressView().tint(Mono.text) }
+                    PillButton(title: String(localized: "Download"), icon: "arrow.down", filled: true) { start() }
+                        .disabled(disco == nil || working)
+                        .opacity(disco == nil ? 0.5 : 1)
+                }
             }
-            Spacer(minLength: 12)
-            HStack(spacing: 12) {
-                PillButton(title: String(localized: "Cancel")) { dismiss() }
-                Spacer()
-                if working { ProgressView().tint(Mono.text) }
-                PillButton(title: String(localized: "Download"), icon: "arrow.down", filled: true) { start() }
-                    .disabled(disco == nil || working)
-                    .opacity(disco == nil ? 0.5 : 1)
+            .padding(20)
+            .presentationDetents([.height(380)])
+            .presentationDragIndicator(.visible)
+            .sheetBackground()
+            .task {
+                guard let pages = model.pages else { failed = true; return }
+                do { disco = try await pages.discography(artist.id) } catch { failed = true }
             }
-        }
-        .padding(20)
-        .presentationDetents([.height(380)])
-        .presentationDragIndicator(.visible)
-        .sheetBackground()
-        .task {
-            guard let pages = model.pages else { failed = true; return }
-            do { disco = try await pages.discography(artist.id) } catch { failed = true }
         }
     }
 
@@ -369,18 +394,20 @@ private struct CheckRow: View {
     @Binding var on: Bool
 
     var body: some View {
-        Button { on.toggle() } label: {
-            HStack(spacing: 14) {
-                Image(systemName: on ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 22))
-                    .foregroundStyle(on ? Mono.text : Mono.muted)
-                Text(title).mono(.titleMedium).foregroundStyle(Mono.text)
-                Text(verbatim: "\(count)").mono(.bodyMedium).foregroundStyle(Mono.muted)
-                Spacer()
+        WithPerceptionTracking {
+            Button { on.toggle() } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: on ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 22))
+                        .foregroundStyle(on ? Mono.text : Mono.muted)
+                    Text(title).mono(.titleMedium).foregroundStyle(Mono.text)
+                    Text(verbatim: "\(count)").mono(.bodyMedium).foregroundStyle(Mono.muted)
+                    Spacer()
+                }
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 }

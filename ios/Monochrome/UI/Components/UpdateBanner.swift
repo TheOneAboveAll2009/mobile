@@ -1,19 +1,22 @@
 import SwiftUI
+import Perception
 
 struct UpdateBanner: View {
-    @Bindable private var updater = Updater.shared
+    @Perception.Bindable private var updater = Updater.shared
 
     var body: some View {
-        ZStack {
-            if updater.prompt, let release = updater.release {
-                card(release)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 10)
-                    .transition(.opacity.combined(with: .offset(y: 50)))
+        WithPerceptionTracking {
+            ZStack {
+                if updater.prompt, let release = updater.release {
+                    card(release)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 10)
+                        .transition(.opacity.combined(with: .offset(y: 50)))
+                }
             }
+            .animation(.spring(ratio: 0.9, stiffness: 400), value: updater.prompt)
+            .sheet(item: $updater.shared) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
         }
-        .animation(.spring(ratio: 0.9, stiffness: 400), value: updater.prompt)
-        .sheet(item: $updater.shared) { ShareSheet(items: [$0.url]).presentationDetents([.medium, .large]) }
     }
 
     private func card(_ release: AppRelease) -> some View {
@@ -55,7 +58,9 @@ struct UpdateBanner: View {
             Button { updater.later() } label: { label("Later", Mono.muted) }
             Menu {
                 ForEach(updater.installers) { app in
-                    Button(app.name) { open(release, app) }
+                    WithPerceptionTracking {
+                        Button(app.name) { open(release, app) }
+                    }
                 }
                 Button("Download and share", systemImage: "square.and.arrow.up") { updater.share(release) }
                 Button("Open on GitHub", systemImage: "safari") { open(release, nil) }

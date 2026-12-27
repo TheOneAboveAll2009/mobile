@@ -1,16 +1,19 @@
 import SwiftUI
+import Perception
 import UniformTypeIdentifiers
 
 struct ImportPlaylistButton: View {
     @State private var open = false
 
     var body: some View {
-        PillButton(title: String(localized: "Import playlist"), icon: "square.and.arrow.down") { open = true }
-            .sheet(isPresented: $open) { PlaylistImportSheet() }
+        WithPerceptionTracking {
+            PillButton(title: String(localized: "Import playlist"), icon: "square.and.arrow.down") { open = true }
+                .sheet(isPresented: $open) { PlaylistImportSheet() }
+        }
     }
 }
 
-@MainActor @Observable
+@MainActor @Perceptible
 private final class ImportProgress {
     var current = 0
     var total = 0
@@ -44,50 +47,52 @@ private struct PlaylistImportSheet: View {
     @State private var report: MissingReport?
 
     var body: some View {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let canImport = task == nil && (format == nil ? !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : !trimmed.isEmpty && parsed != nil)
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if let report {
-                        MissingSongs(name: report.name, entries: report.entries) {
-                            dismiss()
-                            router.open(.playlist(report.playlistId))
+        WithPerceptionTracking {
+            let trimmed = name.trimmingCharacters(in: .whitespaces)
+            let canImport = task == nil && (format == nil ? !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : !trimmed.isEmpty && parsed != nil)
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if let report {
+                            MissingSongs(name: report.name, entries: report.entries) {
+                                dismiss()
+                                router.open(.playlist(report.playlistId))
+                            }
+                        } else if task != nil {
+                            progressView
+                        } else {
+                            form
                         }
-                    } else if task != nil {
-                        progressView
-                    } else {
-                        form
                     }
+                    .padding(20)
                 }
-                .padding(20)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(Mono.raised)
-            .navigationTitle(report != nil ? String(localized: "Note") : String(localized: "Import playlist"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if report == nil {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { cancel() }.foregroundStyle(Mono.muted)
-                    }
-                    .solidWithoutGlass()
-                    if task == nil {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Import") { start() }
-                                .foregroundStyle(canImport ? Mono.text : Mono.faint).disabled(!canImport).fontWeight(.semibold)
+                .scrollDismissesKeyboard(.interactively)
+                .background(Mono.raised)
+                .navigationTitle(report != nil ? String(localized: "Note") : String(localized: "Import playlist"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if report == nil {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { cancel() }.foregroundStyle(Mono.muted)
                         }
                         .solidWithoutGlass()
+                        if task == nil {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Import") { start() }
+                                    .foregroundStyle(canImport ? Mono.text : Mono.faint).disabled(!canImport).fontWeight(.semibold)
+                            }
+                            .solidWithoutGlass()
+                        }
                     }
                 }
+                .sheetBarBackground()
             }
-            .sheetBarBackground()
+            .presentationDetents([.large])
+            .sheetChrome()
+            .interactiveDismissDisabled(task != nil || report != nil)
+            .fileImporter(isPresented: $picking, allowedContentTypes: types(format ?? .csv)) { load($0) }
+            .onDisappear { task?.cancel() }
         }
-        .presentationDetents([.large])
-        .sheetChrome()
-        .interactiveDismissDisabled(task != nil || report != nil)
-        .fileImporter(isPresented: $picking, allowedContentTypes: types(format ?? .csv)) { load($0) }
-        .onDisappear { task?.cancel() }
     }
 
     @ViewBuilder private var form: some View {
@@ -105,16 +110,18 @@ private struct PlaylistImportSheet: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach([nil, .csv, .jspf, .xspf, .xml, .m3u] as [ImportFormat?], id: \.self) { f in
-                    Button {
-                        format = f
-                        error = nil
-                    } label: {
-                        Text(f?.label ?? String(localized: "Link", comment: "Chip next to CSV, XML etc.: import from a pasted link (noun). Short.")).mono(.labelLarge)
-                            .foregroundStyle(format == f ? Color.black : Mono.text)
-                            .padding(.horizontal, 16).padding(.vertical, 8)
-                            .background(format == f ? Mono.text : Mono.elevated, in: Capsule())
+                    WithPerceptionTracking {
+                        Button {
+                            format = f
+                            error = nil
+                        } label: {
+                            Text(f?.label ?? String(localized: "Link", comment: "Chip next to CSV, XML etc.: import from a pasted link (noun). Short.")).mono(.labelLarge)
+                                .foregroundStyle(format == f ? Color.black : Mono.text)
+                                .padding(.horizontal, 16).padding(.vertical, 8)
+                                .background(format == f ? Mono.text : Mono.elevated, in: Capsule())
+                        }
+                        .buttonStyle(PressStyle())
                     }
-                    .buttonStyle(PressStyle())
                 }
             }
         }
@@ -321,43 +328,49 @@ struct MissingSongs: View {
     @State private var exportURL: URL?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Unfortunately, some songs weren't able to be added. This could be an issue with our import system - try searching for the song and adding it. It could also be due to Monochrome not having the song :(")
-                .mono(.bodyMedium).foregroundStyle(Mono.muted)
-            Text("Missing Tracks:").mono(.titleMedium).foregroundStyle(Mono.text).padding(.top, 4)
-            LazyVStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(entries.enumerated()), id: \.offset) { _, e in
-                    Text(e.artist.isEmpty ? e.title : "\(e.artist) - \(e.title)").mono(.bodyMedium).foregroundStyle(Mono.text)
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            HStack(spacing: 10) {
-                PillButton(title: copied ? String(localized: "Copied!") : String(localized: "Copy to Clipboard"), icon: "doc.on.doc") {
-                    UIPasteboard.general.string = PlaylistIO.missingText(name, entries)
-                    copied = true
-                    Task {
-                        try? await Task.sleep(for: .seconds(2))
-                        copied = false
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Unfortunately, some songs weren't able to be added. This could be an issue with our import system - try searching for the song and adding it. It could also be due to Monochrome not having the song :(")
+                    .mono(.bodyMedium).foregroundStyle(Mono.muted)
+                Text("Missing Tracks:").mono(.titleMedium).foregroundStyle(Mono.text).padding(.top, 4)
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(entries.enumerated()), id: \.offset) { _, e in
+                        WithPerceptionTracking {
+                            Text(e.artist.isEmpty ? e.title : "\(e.artist) - \(e.title)").mono(.bodyMedium).foregroundStyle(Mono.text)
+                        }
                     }
                 }
-                PillButton(title: String(localized: "Export as CSV"), icon: "square.and.arrow.up") {
-                    let url = FileManager.default.temporaryDirectory.appending(path: PlaylistIO.missingFileName(name))
-                    do {
-                        try PlaylistIO.missingCSV(entries).write(to: url, atomically: true, encoding: .utf8)
-                        exportURL = url
-                    } catch {
-                        router.showToast(String(localized: "Couldn't export file"))
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                HStack(spacing: 10) {
+                    PillButton(title: copied ? String(localized: "Copied!") : String(localized: "Copy to Clipboard"), icon: "doc.on.doc") {
+                        UIPasteboard.general.string = PlaylistIO.missingText(name, entries)
+                        copied = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(2))
+                            copied = false
+                        }
+                    }
+                    PillButton(title: String(localized: "Export as CSV"), icon: "square.and.arrow.up") {
+                        let url = FileManager.default.temporaryDirectory.appending(path: PlaylistIO.missingFileName(name))
+                        do {
+                            try PlaylistIO.missingCSV(entries).write(to: url, atomically: true, encoding: .utf8)
+                            exportURL = url
+                        } catch {
+                            router.showToast(String(localized: "Couldn't export file"))
+                        }
                     }
                 }
+                .padding(.top, 4)
+                PillButton(title: String(localized: "OK"), filled: true, action: done)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .padding(.top, 4)
-            PillButton(title: String(localized: "OK"), filled: true, action: done)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .sheet(item: Binding(get: { exportURL.map(ExportedFile.init) }, set: { exportURL = $0?.url })) { f in
-            ShareSheet(items: [f.url]).presentationDetents([.medium, .large])
+            .sheet(item: Binding(get: { exportURL.map(ExportedFile.init) }, set: { exportURL = $0?.url })) { f in
+                WithPerceptionTracking {
+                    ShareSheet(items: [f.url]).presentationDetents([.medium, .large])
+                }
+            }
         }
     }
 }
@@ -368,16 +381,18 @@ struct MissingSongsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                MissingSongs(name: name, entries: entries) { dismiss() }.padding(20)
+        WithPerceptionTracking {
+            NavigationStack {
+                ScrollView {
+                    MissingSongs(name: name, entries: entries) { dismiss() }.padding(20)
+                }
+                .background(Mono.raised)
+                .navigationTitle(String(localized: "Note"))
+                .navigationBarTitleDisplayMode(.inline)
+                .sheetBarBackground()
             }
-            .background(Mono.raised)
-            .navigationTitle(String(localized: "Note"))
-            .navigationBarTitleDisplayMode(.inline)
-            .sheetBarBackground()
+            .presentationDetents([.large])
+            .sheetChrome()
         }
-        .presentationDetents([.large])
-        .sheetChrome()
     }
 }

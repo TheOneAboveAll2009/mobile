@@ -1,13 +1,14 @@
 import SwiftUI
+import Perception
 
 @MainActor
-@Observable
+@Perceptible
 final class ArtSwipe {
     var offset: CGFloat = 0
     var pending: Track?
     var swiped = false
     var stride: CGFloat = 1
-    @ObservationIgnored private var pendingTask: Task<Void, Never>?
+    @PerceptionIgnored private var pendingTask: Task<Void, Never>?
 
     func drag(_ raw: CGFloat, hasPrev: Bool, hasNext: Bool) {
         let blocked = (raw > 0 && !hasPrev) || (raw < 0 && !hasNext)
@@ -24,9 +25,7 @@ final class ArtSwipe {
             return
         }
         let target = goNext ? next : prev
-        withAnimation(.spring(ratio: 1, stiffness: 700), completionCriteria: .logicallyComplete) {
-            offset = goNext ? -stride : stride
-        } completion: {
+        let settle = {
             self.swiped = true
             self.pending = target
             var tx = Transaction()
@@ -39,6 +38,16 @@ final class ArtSwipe {
                 guard !Task.isCancelled else { return }
                 self.pending = nil
                 self.swiped = false
+            }
+        }
+        let slide = { self.offset = goNext ? -self.stride : self.stride }
+        if #available(iOS 17, *) {
+            withAnimation(.spring(ratio: 1, stiffness: 700), completionCriteria: .logicallyComplete, slide, completion: settle)
+        } else {
+            withAnimation(.spring(ratio: 1, stiffness: 700), slide)
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                settle()
             }
         }
     }
@@ -67,45 +76,49 @@ struct FullPlayer: View {
     @State private var artScale: CGFloat = 1
 
     var body: some View {
-        if let track = devices.remoteTrack ?? player.currentTrack {
-            GeometryReader { geo in
-                ZStack {
-                    Color.black
-                    AnimatedBackdrop(artwork: track.cover, accent: accent, playing: player.isPlaying)
-                    VStack(spacing: 0) {
-                        TopBar(track: track)
-                        panels(track)
-                            .frame(maxHeight: .infinity)
-                        if devices.remote == nil || devices.casting != nil { SeekBar() }
-                        if let remote = devices.remote { RemoteCard(remote: remote) }
-                        Controls()
-                        HStack {
-                            ToggleIcon(icon: "quote.bubble", active: router.panel == .lyrics) { switchPanel(.lyrics) }
-                            Spacer()
-                            PlaybackQuickControls()
-                            Spacer()
-                            HStack(spacing: 0) {
-                                DevicesButton()
-                                ToggleIcon(icon: "list.bullet", active: router.panel == .queue) { switchPanel(.queue) }
+        WithPerceptionTracking {
+            if let track = devices.remoteTrack ?? player.currentTrack {
+                GeometryReader { geo in
+                    WithPerceptionTracking {
+                        ZStack {
+                            Color.black
+                            AnimatedBackdrop(artwork: track.cover, accent: accent, playing: player.isPlaying)
+                            VStack(spacing: 0) {
+                                TopBar(track: track)
+                                panels(track)
+                                    .frame(maxHeight: .infinity)
+                                if devices.remote == nil || devices.casting != nil { SeekBar() }
+                                if let remote = devices.remote { RemoteCard(remote: remote) }
+                                Controls()
+                                HStack {
+                                    ToggleIcon(icon: "quote.bubble", active: router.panel == .lyrics) { switchPanel(.lyrics) }
+                                    Spacer()
+                                    PlaybackQuickControls()
+                                    Spacer()
+                                    HStack(spacing: 0) {
+                                        DevicesButton()
+                                        ToggleIcon(icon: "list.bullet", active: router.panel == .queue) { switchPanel(.queue) }
+                                    }
+                                }
+                                .padding(.horizontal, 20)
+                                .padding(.vertical, 8)
                             }
+                            .padding(.top, geo.safeAreaInsets.top)
+                            .padding(.bottom, max(geo.safeAreaInsets.bottom - 8, 8))
+                            FloatingArt(track: track, swipe: swipe, ns: ns, compact: router.panel != .art)
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 8)
+                        .clipShape(RoundedRectangle(cornerRadius: dragY > 0 ? 28 : 0, style: .continuous))
+                        .offset(y: dragY)
+                        .gesture(dragGesture, including: router.panel == .art ? .all : .subviews)
+                        .ignoresSafeArea()
                     }
-                    .padding(.top, geo.safeAreaInsets.top)
-                    .padding(.bottom, max(geo.safeAreaInsets.bottom - 8, 8))
-                    FloatingArt(track: track, swipe: swipe, ns: ns, compact: router.panel != .art)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: dragY > 0 ? 28 : 0, style: .continuous))
-                .offset(y: dragY)
-                .gesture(dragGesture, including: router.panel == .art ? .all : .subviews)
-                .ignoresSafeArea()
+                .onChangeCompat(of: player.playWhenReady, initial: true) { _, on in
+                    withAnimation(.spring(ratio: 0.6, stiffness: 220)) { artScale = on ? 1 : 0.86 }
+                }
+                .onChangeCompat(of: track.id) { _, id in swipe.trackChanged(id) }
+                .environment(\.artScale, artScale)
             }
-            .onChange(of: player.playWhenReady, initial: true) { _, on in
-                withAnimation(.spring(ratio: 0.6, stiffness: 220)) { artScale = on ? 1 : 0.86 }
-            }
-            .onChange(of: track.id) { _, id in swipe.trackChanged(id) }
-            .environment(\.artScale, artScale)
         }
     }
 
@@ -187,30 +200,32 @@ private struct TopBar: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        HStack(spacing: 0) {
-            IconButton(icon: "chevron.down", size: 22, color: .white, frame: 48, glass: true) {
-                withAnimation { router.playerExpanded = false }
-            }
-            Button {
-                if party.state != nil { router.openParty() } else if let id = track.albumId { router.open(.album(id)) }
-            } label: {
-                VStack(spacing: 1) {
-                    if let s = party.state {
-                        Text("\(s.members.count) listening").mono(.labelSmall).foregroundStyle(.white.opacity(0.6))
-                    } else {
-                        Text("PLAYING FROM").mono(.labelSmall).foregroundStyle(.white.opacity(0.6))
-                    }
-                    Text(party.state?.name ?? source).mono(.labelLarge).foregroundStyle(.white).lineLimit(1)
-                    if player.radioLoading { RadioLoadingLabel(size: .labelSmall) }
+        WithPerceptionTracking {
+            HStack(spacing: 0) {
+                IconButton(icon: "chevron.down", size: 22, color: .white, frame: 48, glass: true) {
+                    withAnimation { router.playerExpanded = false }
                 }
-                .frame(maxWidth: .infinity)
+                Button {
+                    if party.state != nil { router.openParty() } else if let id = track.albumId { router.open(.album(id)) }
+                } label: {
+                    VStack(spacing: 1) {
+                        if let s = party.state {
+                            Text("\(s.members.count) listening").mono(.labelSmall).foregroundStyle(.white.opacity(0.6))
+                        } else {
+                            Text("PLAYING FROM").mono(.labelSmall).foregroundStyle(.white.opacity(0.6))
+                        }
+                        Text(party.state?.name ?? source).mono(.labelLarge).foregroundStyle(.white).lineLimit(1)
+                        if player.radioLoading { RadioLoadingLabel(size: .labelSmall) }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .disabled(track.albumId == nil && party.state == nil)
+                IconButton(icon: "ellipsis", size: 20, color: .white, frame: 48, glass: true) { router.trackMenu = track }
             }
-            .buttonStyle(.plain)
-            .disabled(track.albumId == nil && party.state == nil)
-            IconButton(icon: "ellipsis", size: 20, color: .white, frame: 48, glass: true) { router.trackMenu = track }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
     }
 
     private var source: String {
@@ -238,14 +253,18 @@ private struct ArtPanel: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        GeometryReader { g in
-            let side = min(g.size.width - 56, g.size.height)
-            Color.clear
-                .frame(width: side * scale, height: side * scale)
-                .matchedGeometryEffect(id: "art", in: ns, isSource: router.panel == .art)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onAppear { swipe.stride = side + 24 }
-                .onChange(of: side) { _, s in swipe.stride = s + 24 }
+        WithPerceptionTracking {
+            GeometryReader { g in
+                WithPerceptionTracking {
+                    let side = min(g.size.width - 56, g.size.height)
+                    Color.clear
+                        .frame(width: side * scale, height: side * scale)
+                        .matchedGeometryEffect(id: "art", in: ns, isSource: router.panel == .art)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .onAppear { swipe.stride = side + 24 }
+                        .onChangeCompat(of: side) { _, s in swipe.stride = s + 24 }
+                }
+            }
         }
     }
 }
@@ -258,32 +277,36 @@ private struct FloatingArt: View {
     @Environment(PlayerEngine.self) private var player
 
     var body: some View {
-        let shown = swipe.pending ?? track
-        let dragging = swipe.offset != 0
-        let radius: CGFloat = compact ? 6 : Appearance.shared.squareCovers ? 0 : 10
-        GeometryReader { g in
-            ZStack {
-                if !compact, swipe.pending == nil {
-                    if let prev = player.previousTrack {
-                        neighbor(prev, radius: radius).offset(x: swipe.offset - swipe.stride).opacity(dragging ? 1 : 0)
+        WithPerceptionTracking {
+            let shown = swipe.pending ?? track
+            let dragging = swipe.offset != 0
+            let radius: CGFloat = compact ? 6 : Appearance.shared.squareCovers ? 0 : 10
+            GeometryReader { g in
+                WithPerceptionTracking {
+                    ZStack {
+                        if !compact, swipe.pending == nil {
+                            if let prev = player.previousTrack {
+                                neighbor(prev, radius: radius).offset(x: swipe.offset - swipe.stride).opacity(dragging ? 1 : 0)
+                            }
+                            if let next = player.nextTrack {
+                                neighbor(next, radius: radius).offset(x: swipe.offset + swipe.stride).opacity(dragging ? 1 : 0)
+                            }
+                        }
+                        ZStack {
+                            Artwork(url: shown.cover, radius: radius, pixels: 1200)
+                                .id(shown.id)
+                                .transition(swipe.swiped ? .identity : .opacity.animation(.easeInOut(duration: 0.3)))
+                        }
+                        .clipShape(ThemeLook.coverShape(circle: false, radius: radius))
+                        .themedShadow(color: .black.opacity(compact ? 0.25 : 0.45), radius: compact ? 8 : 28, y: compact ? 4 : 14)
+                        .offset(x: swipe.offset)
                     }
-                    if let next = player.nextTrack {
-                        neighbor(next, radius: radius).offset(x: swipe.offset + swipe.stride).opacity(dragging ? 1 : 0)
-                    }
+                    .frame(width: g.size.width, height: g.size.height)
                 }
-                ZStack {
-                    Artwork(url: shown.cover, radius: radius, pixels: 1200)
-                        .id(shown.id)
-                        .transition(swipe.swiped ? .identity : .opacity.animation(.easeInOut(duration: 0.3)))
-                }
-                .clipShape(ThemeLook.coverShape(circle: false, radius: radius))
-                .themedShadow(color: .black.opacity(compact ? 0.25 : 0.45), radius: compact ? 8 : 28, y: compact ? 4 : 14)
-                .offset(x: swipe.offset)
             }
-            .frame(width: g.size.width, height: g.size.height)
+            .matchedGeometryEffect(id: "art", in: ns, isSource: false)
+            .allowsHitTesting(false)
         }
-        .matchedGeometryEffect(id: "art", in: ns, isSource: false)
-        .allowsHitTesting(false)
     }
 
     private func neighbor(_ t: Track, radius: CGFloat) -> some View {
@@ -298,25 +321,27 @@ private struct CompactHeader: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        HStack(spacing: 14) {
-            Color.clear
-                .frame(width: 52, height: 52)
-                .matchedGeometryEffect(id: "art", in: ns, isSource: router.panel != .art)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.title).mono(.titleMedium).foregroundStyle(.white).lineLimit(1)
-                    .matchedGeometryEffect(id: "title", in: ns)
-                HStack(spacing: 0) {
-                    if track.explicit { ExplicitBadge() }
-                    Text(track.artistLine).mono(.bodyMedium).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+        WithPerceptionTracking {
+            HStack(spacing: 14) {
+                Color.clear
+                    .frame(width: 52, height: 52)
+                    .matchedGeometryEffect(id: "art", in: ns, isSource: router.panel != .art)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title).mono(.titleMedium).foregroundStyle(.white).lineLimit(1)
+                        .matchedGeometryEffect(id: "title", in: ns)
+                    HStack(spacing: 0) {
+                        if track.explicit { ExplicitBadge() }
+                        Text(track.artistLine).mono(.bodyMedium).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    }
+                    .matchedGeometryEffect(id: "artist", in: ns)
                 }
-                .matchedGeometryEffect(id: "artist", in: ns)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                LikeButton(track: track)
+                    .matchedGeometryEffect(id: "like", in: ns)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            LikeButton(track: track)
-                .matchedGeometryEffect(id: "like", in: ns)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 8)
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 8)
     }
 }
 
@@ -338,29 +363,31 @@ private struct TitleRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                MarqueeText(text: track.title, style: .headlineSmall)
-                    .matchedGeometryEffect(id: "title", in: ns)
-                HStack(spacing: 0) {
-                    if track.explicit { ExplicitBadge() }
-                    DownloadMark(trackId: track.id, size: 14)
-                    Text(artistLinks).mono(.bodyLarge).foregroundStyle(.white.opacity(0.65)).tint(.white.opacity(0.65)).lineLimit(1)
+        WithPerceptionTracking {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    MarqueeText(text: track.title, style: .headlineSmall)
+                        .matchedGeometryEffect(id: "title", in: ns)
+                    HStack(spacing: 0) {
+                        if track.explicit { ExplicitBadge() }
+                        DownloadMark(trackId: track.id, size: 14)
+                        Text(artistLinks).mono(.bodyLarge).foregroundStyle(.white.opacity(0.65)).tint(.white.opacity(0.65)).lineLimit(1)
+                    }
+                    .environment(\.openURL, OpenURLAction { url in
+                        guard url.scheme == "mono-artist", let i = Int(url.absoluteString.dropFirst("mono-artist:".count)), let artist = track.artists[safe: i] else { return .systemAction }
+                        router.open(.artist(artist.id))
+                        return .handled
+                    })
+                    .matchedGeometryEffect(id: "artist", in: ns)
                 }
-                .environment(\.openURL, OpenURLAction { url in
-                    guard url.scheme == "mono-artist", let i = Int(url.absoluteString.dropFirst("mono-artist:".count)), let artist = track.artists[safe: i] else { return .systemAction }
-                    router.open(.artist(artist.id))
-                    return .handled
-                })
-                .matchedGeometryEffect(id: "artist", in: ns)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                LikeButton(track: track)
+                    .matchedGeometryEffect(id: "like", in: ns)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            LikeButton(track: track)
-                .matchedGeometryEffect(id: "like", in: ns)
+            .padding(.leading, 28)
+            .padding(.trailing, 16)
+            .padding(.top, 8)
         }
-        .padding(.leading, 28)
-        .padding(.trailing, 16)
-        .padding(.top, 8)
     }
 }
 
@@ -372,33 +399,35 @@ struct MarqueeText: View {
     @State private var animate = false
 
     var body: some View {
-        let overflow = textWidth > boxWidth + 1 && boxWidth > 0
-        let gap: CGFloat = 48
-        Text(text).mono(style).foregroundStyle(.white).lineLimit(1).hidden()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .leading) {
-                HStack(spacing: gap) {
-                    label
-                    if overflow { label }
+        WithPerceptionTracking {
+            let overflow = textWidth > boxWidth + 1 && boxWidth > 0
+            let gap: CGFloat = 48
+            Text(text).mono(style).foregroundStyle(.white).lineLimit(1).hidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    HStack(spacing: gap) {
+                        label
+                        if overflow { label }
+                    }
+                    .offset(x: animate && overflow ? -(textWidth + gap) : 0)
+                    .fixedSize()
                 }
-                .offset(x: animate && overflow ? -(textWidth + gap) : 0)
-                .fixedSize()
-            }
-            .background(GeometryReader { g in Color.clear.onAppear { boxWidth = g.size.width }.onChange(of: g.size.width) { _, w in boxWidth = w } })
-            .clipped()
-            .mask(LinearGradient(stops: overflow ? [.init(color: .clear, location: 0), .init(color: .black, location: 0.03), .init(color: .black, location: 0.92), .init(color: .clear, location: 1)] : [.init(color: .black, location: 0), .init(color: .black, location: 1)], startPoint: .leading, endPoint: .trailing))
-            .task(id: "\(text)|\(overflow)") {
-                animate = false
-                guard overflow else { return }
-                try? await Task.sleep(for: .milliseconds(2500))
-                guard !Task.isCancelled else { return }
-                withAnimation(.linear(duration: Double(textWidth + gap) / 32).delay(0).repeatForever(autoreverses: false)) { animate = true }
-            }
+                .background(GeometryReader { g in WithPerceptionTracking { Color.clear.onAppear { boxWidth = g.size.width }.onChangeCompat(of: g.size.width) { _, w in boxWidth = w } } })
+                .clipped()
+                .mask(LinearGradient(stops: overflow ? [.init(color: .clear, location: 0), .init(color: .black, location: 0.03), .init(color: .black, location: 0.92), .init(color: .clear, location: 1)] : [.init(color: .black, location: 0), .init(color: .black, location: 1)], startPoint: .leading, endPoint: .trailing))
+                .task(id: "\(text)|\(overflow)") {
+                    animate = false
+                    guard overflow else { return }
+                    try? await Task.sleep(for: .milliseconds(2500))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.linear(duration: Double(textWidth + gap) / 32).delay(0).repeatForever(autoreverses: false)) { animate = true }
+                }
+        }
     }
 
     private var label: some View {
         Text(text).mono(style).foregroundStyle(.white).lineLimit(1).fixedSize()
-            .background(GeometryReader { g in Color.clear.onAppear { textWidth = g.size.width }.onChange(of: g.size.width) { _, w in textWidth = w } })
+            .background(GeometryReader { g in WithPerceptionTracking { Color.clear.onAppear { textWidth = g.size.width }.onChangeCompat(of: g.size.width) { _, w in textWidth = w } } })
     }
 }
 
@@ -407,20 +436,22 @@ struct LikeButton: View {
     @Environment(LibraryStore.self) private var library
 
     var body: some View {
-        let liked = library.isLiked(track.id)
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            library.toggleLike(track)
-        } label: {
-            Image(systemName: liked ? "heart.fill" : "heart")
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(liked ? .white : .white.opacity(0.7))
-                .scaleEffect(liked ? 1 : 0.9)
-                .animation(.spring(ratio: 0.35, stiffness: 600), value: liked)
-                .frame(width: 48, height: 48)
-                .contentTransition(.symbolEffect(.replace))
+        WithPerceptionTracking {
+            let liked = library.isLiked(track.id)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                library.toggleLike(track)
+            } label: {
+                Image(systemName: liked ? "heart.fill" : "heart")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(liked ? .white : .white.opacity(0.7))
+                    .scaleEffect(liked ? 1 : 0.9)
+                    .animation(.spring(ratio: 0.35, stiffness: 600), value: liked)
+                    .frame(width: 48, height: 48)
+                    .symbolReplaceTransition()
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -430,17 +461,19 @@ struct ToggleIcon: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            ZStack(alignment: .bottom) {
-                Image(systemName: icon)
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(active ? .white : .white.opacity(0.55))
-                    .frame(width: 48, height: 48)
-                Circle().fill(.white).frame(width: 4, height: 4).padding(.bottom, 2).opacity(active ? 1 : 0)
+        WithPerceptionTracking {
+            Button(action: action) {
+                ZStack(alignment: .bottom) {
+                    Image(systemName: icon)
+                        .font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(active ? .white : .white.opacity(0.55))
+                        .frame(width: 48, height: 48)
+                    Circle().fill(.white).frame(width: 4, height: 4).padding(.bottom, 2).opacity(active ? 1 : 0)
+                }
             }
+            .buttonStyle(PressStyle(scale: 0.88))
+            .animation(.easeOut(duration: 0.2), value: active)
         }
-        .buttonStyle(PressStyle(scale: 0.88))
-        .animation(.easeOut(duration: 0.2), value: active)
     }
 }
 
@@ -450,35 +483,37 @@ private struct Controls: View {
     @State private var pressed = false
 
     var body: some View {
-        VStack(spacing: 4) {
-            HStack {
-                ToggleIcon(icon: "shuffle", active: player.shuffle) { player.toggleShuffle() }
-                Spacer()
-                Button { player.previous() } label: {
-                    Image(systemName: "backward.fill").font(.system(size: 30)).foregroundStyle(.white).frame(width: 60, height: 60)
+        WithPerceptionTracking {
+            VStack(spacing: 4) {
+                HStack {
+                    ToggleIcon(icon: "shuffle", active: player.shuffle) { player.toggleShuffle() }
+                    Spacer()
+                    Button { player.previous() } label: {
+                        Image(systemName: "backward.fill").font(.system(size: 30)).foregroundStyle(.white).frame(width: 60, height: 60)
+                    }
+                    .buttonStyle(PressStyle(scale: 0.86))
+                    Spacer()
+                    PlayButton()
+                    Spacer()
+                    Button { player.next() } label: {
+                        Image(systemName: "forward.fill").font(.system(size: 30))
+                            .foregroundStyle(.white.opacity(player.hasNext || devices.remote != nil ? 1 : 0.3)).frame(width: 60, height: 60)
+                    }
+                    .buttonStyle(PressStyle(scale: 0.86))
+                    .disabled(!player.hasNext && devices.remote == nil)
+                    Spacer()
+                    ToggleIcon(icon: player.repeatMode == .one ? "repeat.1" : "repeat", active: player.repeatMode != .off) { player.cycleRepeat() }
                 }
-                .buttonStyle(PressStyle(scale: 0.86))
-                Spacer()
-                PlayButton()
-                Spacer()
-                Button { player.next() } label: {
-                    Image(systemName: "forward.fill").font(.system(size: 30))
-                        .foregroundStyle(.white.opacity(player.hasNext || devices.remote != nil ? 1 : 0.3)).frame(width: 60, height: 60)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+                .environment(\.layoutDirection, .leftToRight)
+                if let error = player.error {
+                    Text("\(error) · tap play to retry")
+                        .mono(.bodySmall)
+                        .foregroundStyle(Mono.error)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
                 }
-                .buttonStyle(PressStyle(scale: 0.86))
-                .disabled(!player.hasNext && devices.remote == nil)
-                Spacer()
-                ToggleIcon(icon: player.repeatMode == .one ? "repeat.1" : "repeat", active: player.repeatMode != .off) { player.cycleRepeat() }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-            .environment(\.layoutDirection, .leftToRight)
-            if let error = player.error {
-                Text("\(error) · tap play to retry")
-                    .mono(.bodySmall)
-                    .foregroundStyle(Mono.error)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
             }
         }
     }
@@ -489,19 +524,21 @@ private struct PlayButton: View {
     @Environment(DeviceConnect.self) private var devices
 
     var body: some View {
-        let playing = devices.remote?.playing ?? player.playWhenReady
-        Button { player.toggle() } label: {
-            ZStack {
-                Circle().fill(.white)
-                Spinner(color: .black.opacity(0.25), lineWidth: 3)
-                    .frame(width: 70, height: 70)
-                    .opacity(player.buffering && player.playWhenReady ? 1 : 0)
-                    .animation(.easeInOut(duration: 0.25), value: player.buffering && player.playWhenReady)
-                PlayPauseIcon(playing: playing, color: .black, size: 38)
+        WithPerceptionTracking {
+            let playing = devices.remote?.playing ?? player.playWhenReady
+            Button { player.toggle() } label: {
+                ZStack {
+                    Circle().fill(.white)
+                    Spinner(color: .black.opacity(0.25), lineWidth: 3)
+                        .frame(width: 70, height: 70)
+                        .opacity(player.buffering && player.playWhenReady ? 1 : 0)
+                        .animation(.easeInOut(duration: 0.25), value: player.buffering && player.playWhenReady)
+                    PlayPauseIcon(playing: playing, color: .black, size: 38)
+                }
+                .frame(width: 76, height: 76)
             }
-            .frame(width: 76, height: 76)
+            .buttonStyle(SquishStyle())
         }
-        .buttonStyle(SquishStyle())
     }
 }
 
@@ -519,10 +556,12 @@ struct Spinner: View {
     @State private var spin = false
 
     var body: some View {
-        Circle()
-            .trim(from: 0, to: 0.72)
-            .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-            .rotationEffect(.degrees(spin ? 360 : 0))
-            .onAppear { withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { spin = true } }
+        WithPerceptionTracking {
+            Circle()
+                .trim(from: 0, to: 0.72)
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(spin ? 360 : 0))
+                .onAppear { withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { spin = true } }
+        }
     }
 }

@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "MonochromeCore",
-    platforms: [.iOS(.v17)],
+    platforms: [.iOS(.v16)],
     products: [.library(name: "MonochromeCore", targets: ["MonochromeCore"])],
     targets: [
         .binaryTarget(name: "MonoCoreFFI", path: "MonoCoreFFI.xcframework"),

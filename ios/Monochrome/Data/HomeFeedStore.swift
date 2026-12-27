@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Perception
 
 struct Shelf<T: Sendable>: Sendable {
     var items: [T] = []
@@ -15,7 +15,7 @@ struct ExploreShelves: Sendable {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class HomeFeedStore {
     private(set) var songs = Shelf<Track>()
     private(set) var albums = Shelf<Album>()
@@ -23,7 +23,7 @@ final class HomeFeedStore {
     private(set) var genres: [Genre] = []
     private(set) var explore: [String: ExploreShelves] = [:]
     private let data: MonoData
-    @ObservationIgnored private var revision: UInt64 = 0
+    @PerceptionIgnored private var revision: UInt64 = 0
 
     init(data: MonoData) {
         self.data = data

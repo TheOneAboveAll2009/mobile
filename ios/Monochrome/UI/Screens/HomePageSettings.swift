@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 enum HomePrefs {
     static let songs = "home-show-recommended-songs"
@@ -20,20 +21,22 @@ struct HomePageSettings: View {
     @AppStorage(HomePrefs.shuffle) private var shuffle = true
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                HomeToggleRow(title: "Show Recommended Songs", subtitle: "Display recommended songs section on home page", on: $songs)
-                HomeToggleRow(title: "Show Recommended Albums", subtitle: "Display recommended albums section on home page", on: $albums)
-                HomeToggleRow(title: "Show Recommended Artists", subtitle: "Display recommended artists section on home page", on: $artists)
-                HomeToggleRow(title: "Show Jump Back In", subtitle: "Display jump back in section on home page", on: $jump)
-                HomeToggleRow(title: "Show Editor's Picks", subtitle: "Display editor's picks section on home page", on: $picks)
-                HomeToggleRow(title: "Shuffle Editor's Picks", subtitle: "Randomize the order of editor's picks", on: $shuffle)
-                Color.clear.frame(height: 24)
+        WithPerceptionTracking {
+            ScrollView {
+                VStack(spacing: 0) {
+                    HomeToggleRow(title: "Show Recommended Songs", subtitle: "Display recommended songs section on home page", on: $songs)
+                    HomeToggleRow(title: "Show Recommended Albums", subtitle: "Display recommended albums section on home page", on: $albums)
+                    HomeToggleRow(title: "Show Recommended Artists", subtitle: "Display recommended artists section on home page", on: $artists)
+                    HomeToggleRow(title: "Show Jump Back In", subtitle: "Display jump back in section on home page", on: $jump)
+                    HomeToggleRow(title: "Show Editor's Picks", subtitle: "Display editor's picks section on home page", on: $picks)
+                    HomeToggleRow(title: "Shuffle Editor's Picks", subtitle: "Randomize the order of editor's picks", on: $shuffle)
+                    Color.clear.frame(height: 24)
+                }
             }
+            .scrollIndicators(.hidden)
+            .background(Mono.black)
+            .nativeNav("Home page")
         }
-        .scrollIndicators(.hidden)
-        .background(Mono.black)
-        .nativeNav("Home page")
     }
 }
 
@@ -43,19 +46,21 @@ private struct HomeToggleRow: View {
     @Binding var on: Bool
 
     var body: some View {
-        Button { on.toggle() } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).mono(.titleMedium).foregroundStyle(Mono.text)
-                    Text(subtitle).mono(.bodyMedium).foregroundStyle(Mono.muted).fixedSize(horizontal: false, vertical: true)
+        WithPerceptionTracking {
+            Button { on.toggle() } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).mono(.titleMedium).foregroundStyle(Mono.text)
+                        Text(subtitle).mono(.bodyMedium).foregroundStyle(Mono.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Toggle("", isOn: $on).labelsHidden().toggleStyle(MonoToggleStyle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Toggle("", isOn: $on).labelsHidden().toggleStyle(MonoToggleStyle())
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            .buttonStyle(RowPressStyle())
         }
-        .buttonStyle(RowPressStyle())
     }
 }

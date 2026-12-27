@@ -1,10 +1,11 @@
 import MonochromeCore
+import Perception
 import SwiftUI
 
 extension CommunityTheme: Identifiable {}
 
 @MainActor
-@Observable
+@Perceptible
 final class CommunityThemesModel {
     var query = ""
     var popular = true
@@ -15,10 +16,10 @@ final class CommunityThemesModel {
     private(set) var more = false
     private(set) var mine: [CommunityTheme]?
     private(set) var mineError: String?
-    @ObservationIgnored private var page: UInt32 = 1
-    @ObservationIgnored private var counted: Set<String> = []
-    @ObservationIgnored private var serial = 0
-    @ObservationIgnored let account: Account?
+    @PerceptionIgnored private var page: UInt32 = 1
+    @PerceptionIgnored private var counted: Set<String> = []
+    @PerceptionIgnored private var serial = 0
+    @PerceptionIgnored let account: Account?
 
     init(account: Account?) {
         self.account = account
@@ -115,40 +116,42 @@ struct ThemeStudioScreen: View {
     @State private var unpublishing: CommunityTheme?
 
     var body: some View {
-        ScrollView {
-            sections
-        }
-        .background(Mono.black)
-        .nativeNav("Custom themes")
-        .task {
-            if community == nil { community = CommunityThemesModel(account: (model.data as? CoreData)?.core.account()) }
-            await community?.reload()
-        }
-        .task(id: account.signedIn) {
-            if account.signedIn {
-                if community == nil { community = CommunityThemesModel(account: (model.data as? CoreData)?.core.account()) }
-                await community?.loadMine()
+        WithPerceptionTracking {
+            ScrollView {
+                sections
             }
-        }
-        .alert(
-            unpublishing.map { String(localized: "Unpublish “\($0.name)”?") } ?? "",
-            isPresented: Binding(get: { unpublishing != nil }, set: { if !$0 { unpublishing = nil } }),
-            presenting: unpublishing
-        ) { t in
-            Button("Unpublish", role: .destructive) {
-                unpublishing = nil
-                Task {
-                    do {
-                        try await community?.unpublish(t)
-                        router.showToast(String(localized: "Unpublished “\(t.name)”"))
-                    } catch {
-                        router.showToast(error.localizedDescription)
-                    }
+            .background(Mono.black)
+            .nativeNav("Custom themes")
+            .task {
+                if community == nil { community = CommunityThemesModel(account: (model.data as? CoreData)?.core.account()) }
+                await community?.reload()
+            }
+            .task(id: account.signedIn) {
+                if account.signedIn {
+                    if community == nil { community = CommunityThemesModel(account: (model.data as? CoreData)?.core.account()) }
+                    await community?.loadMine()
                 }
             }
-            Button("Cancel", role: .cancel) { unpublishing = nil }
-        } message: { _ in
-            Text("It will be removed from Community themes. People who already applied it keep their copy.")
+            .alert(
+                unpublishing.map { String(localized: "Unpublish “\($0.name)”?") } ?? "",
+                isPresented: Binding(get: { unpublishing != nil }, set: { if !$0 { unpublishing = nil } }),
+                presenting: unpublishing
+            ) { t in
+                Button("Unpublish", role: .destructive) {
+                    unpublishing = nil
+                    Task {
+                        do {
+                            try await community?.unpublish(t)
+                            router.showToast(String(localized: "Unpublished “\(t.name)”"))
+                        } catch {
+                            router.showToast(error.localizedDescription)
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) { unpublishing = nil }
+            } message: { _ in
+                Text("It will be removed from Community themes. People who already applied it keep their copy.")
+            }
         }
     }
 
@@ -183,7 +186,9 @@ struct ThemeStudioScreen: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(presets) { spec in
-                    SpecChip(spec: spec, selected: active == spec) { apply(spec) }
+                    WithPerceptionTracking {
+                        SpecChip(spec: spec, selected: active == spec) { apply(spec) }
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -200,9 +205,11 @@ struct ThemeStudioScreen: View {
         } else {
             VStack(spacing: 0) {
                 ForEach(saved) { spec in
-                    ThemeListRow(title: spec.name, subtitle: byline(spec.author), selected: active == spec, apply: { apply(spec) }) {
-                        IconButton(icon: "trash", size: 16, color: Mono.muted) { withAnimation { CustomThemeStore.shared.delete(spec) } }
-                            .accessibilityLabel("Delete theme")
+                    WithPerceptionTracking {
+                        ThemeListRow(title: spec.name, subtitle: byline(spec.author), selected: active == spec, apply: { apply(spec) }) {
+                            IconButton(icon: "trash", size: 16, color: Mono.muted) { withAnimation { CustomThemeStore.shared.delete(spec) } }
+                                .accessibilityLabel("Delete theme")
+                        }
                     }
                 }
             }
@@ -253,15 +260,17 @@ struct ThemeSectionTitle: View {
     let text: LocalizedStringKey
 
     var body: some View {
-        Text(text)
-            .font(ThemeLook.fixed(size: 11, weight: .bold))
-            .tracking(0.8)
-            .textCase(.uppercase)
-            .foregroundStyle(Mono.muted)
-            .padding(.horizontal, 20)
-            .padding(.top, 28)
-            .padding(.bottom, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        WithPerceptionTracking {
+            Text(text)
+                .font(ThemeLook.fixed(size: 11, weight: .bold))
+                .tracking(0.8)
+                .textCase(.uppercase)
+                .foregroundStyle(Mono.muted)
+                .padding(.horizontal, 20)
+                .padding(.top, 28)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
@@ -270,16 +279,18 @@ private struct ThemeStatus: View {
     let active: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(spec.name).mono(.titleLarge).foregroundStyle(Mono.text).lineLimit(1)
-            if let by = byline(spec.author) {
-                Text(by).mono(.bodyMedium).foregroundStyle(Mono.muted).lineLimit(1)
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(spec.name).mono(.titleLarge).foregroundStyle(Mono.text).lineLimit(1)
+                if let by = byline(spec.author) {
+                    Text(by).mono(.bodyMedium).foregroundStyle(Mono.muted).lineLimit(1)
+                }
+                Text(active ? "Active" : "Not active — pick a theme or edit below to use it")
+                    .mono(.labelMedium)
+                    .foregroundStyle(active ? Mono.defaultAccent : Mono.muted)
             }
-            Text(active ? "Active" : "Not active — pick a theme or edit below to use it")
-                .mono(.labelMedium)
-                .foregroundStyle(active ? Mono.defaultAccent : Mono.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -289,20 +300,22 @@ private struct SpecChip: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(spec.name).mono(.labelLarge).lineLimit(1)
-                if let by = byline(spec.author) {
-                    Text(by).mono(.labelSmall).opacity(0.7).lineLimit(1)
+        WithPerceptionTracking {
+            Button(action: action) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(spec.name).mono(.labelLarge).lineLimit(1)
+                    if let by = byline(spec.author) {
+                        Text(by).mono(.labelSmall).opacity(0.7).lineLimit(1)
+                    }
                 }
+                .foregroundStyle(selected ? Mono.onText : Mono.text)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(selected ? Mono.text : Mono.elevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .foregroundStyle(selected ? Mono.onText : Mono.text)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(selected ? Mono.text : Mono.elevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .buttonStyle(PressStyle(scale: 0.96))
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
-        .buttonStyle(PressStyle(scale: 0.96))
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -314,102 +327,108 @@ private struct ThemeListRow<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button(action: apply) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title).mono(.titleSmall).foregroundStyle(Mono.text).lineLimit(1)
-                        if let subtitle {
-                            Text(subtitle).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(1)
+        WithPerceptionTracking {
+            HStack(spacing: 12) {
+                Button(action: apply) {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(title).mono(.titleSmall).foregroundStyle(Mono.text).lineLimit(1)
+                            if let subtitle {
+                                Text(subtitle).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        if selected {
+                            Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Mono.text)
                         }
                     }
-                    Spacer(minLength: 0)
-                    if selected {
-                        Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Mono.text)
-                    }
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
                 }
-                .frame(minHeight: 40)
-                .contentShape(Rectangle())
+                .buttonStyle(PressStyle(scale: 0.98))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                trailing()
             }
-            .buttonStyle(PressStyle(scale: 0.98))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            trailing()
+            .padding(.leading, 20)
+            .padding(.trailing, 8)
+            .padding(.vertical, 4)
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 8)
-        .padding(.vertical, 4)
     }
 }
 
 private struct CommunitySection: View {
-    @Bindable var model: CommunityThemesModel
+    @Perception.Bindable var model: CommunityThemesModel
     let active: ThemeSpec?
     let apply: (CommunityTheme) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold)).foregroundStyle(Mono.muted)
-                TextField("Search community themes", text: $model.query)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .font(ThemeLook.fixed(size: 15))
-                    .foregroundStyle(Mono.text)
-                if !model.query.isEmpty {
-                    Button { model.query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Mono.muted)
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold)).foregroundStyle(Mono.muted)
+                    TextField("Search community themes", text: $model.query)
+                        .submitLabel(.search)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .font(ThemeLook.fixed(size: 15))
+                        .foregroundStyle(Mono.text)
+                    if !model.query.isEmpty {
+                        Button { model.query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(Mono.muted)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
                 }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .padding(.horizontal, 20)
-
-            Picker("Sort", selection: $model.popular) {
-                Text("Popular").tag(true)
-                Text("Newest").tag(false)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-
-            if model.loading && model.items.isEmpty {
-                ProgressView().tint(Mono.muted).frame(maxWidth: .infinity).padding(.vertical, 12)
-            } else if let error = model.error, model.items.isEmpty {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Couldn't load community themes").mono(.bodyMedium).foregroundStyle(Mono.text)
-                        Text(error).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(2)
-                    }
-                    Spacer(minLength: 0)
-                    PillButton(title: String(localized: "Retry")) { Task { await model.reload() } }
-                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .padding(.horizontal, 20)
-            } else if model.items.isEmpty {
-                Text("No themes found").mono(.bodyMedium).foregroundStyle(Mono.muted).padding(.horizontal, 20)
-            }
-            ForEach(model.items) { t in
-                ThemeListRow(title: t.name, subtitle: communityByline(t), selected: active == t.spec, apply: { apply(t) }) { EmptyView() }
-            }
-            if model.more {
-                Group {
-                    if model.loadingMore {
-                        ProgressView().tint(Mono.muted)
-                    } else {
-                        PillButton(title: String(localized: "Load more")) { Task { await model.loadMore() } }
+
+                Picker("Sort", selection: $model.popular) {
+                    Text("Popular").tag(true)
+                    Text("Newest").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+
+                if model.loading && model.items.isEmpty {
+                    ProgressView().tint(Mono.muted).frame(maxWidth: .infinity).padding(.vertical, 12)
+                } else if let error = model.error, model.items.isEmpty {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Couldn't load community themes").mono(.bodyMedium).foregroundStyle(Mono.text)
+                            Text(error).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        PillButton(title: String(localized: "Retry")) { Task { await model.reload() } }
+                    }
+                    .padding(.horizontal, 20)
+                } else if model.items.isEmpty {
+                    Text("No themes found").mono(.bodyMedium).foregroundStyle(Mono.muted).padding(.horizontal, 20)
+                }
+                ForEach(model.items) { t in
+                    WithPerceptionTracking {
+                        ThemeListRow(title: t.name, subtitle: communityByline(t), selected: active == t.spec, apply: { apply(t) }) { EmptyView() }
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 8)
+                if model.more {
+                    Group {
+                        if model.loadingMore {
+                            ProgressView().tint(Mono.muted)
+                        } else {
+                            PillButton(title: String(localized: "Load more")) { Task { await model.loadMore() } }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                }
             }
+            .onChangeCompat(of: model.query) { Task { await model.reload(debounce: true) } }
+            .onChangeCompat(of: model.popular) { Task { await model.reload() } }
         }
-        .onChange(of: model.query) { Task { await model.reload(debounce: true) } }
-        .onChange(of: model.popular) { Task { await model.reload() } }
     }
 }
 
@@ -420,26 +439,30 @@ private struct PublishedSection: View {
     let unpublish: (CommunityTheme) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let error = model.mineError {
-                HStack(spacing: 12) {
-                    Text(error).mono(.bodyMedium).foregroundStyle(Mono.muted).lineLimit(2)
-                    Spacer(minLength: 0)
-                    PillButton(title: String(localized: "Retry")) { Task { await model.loadMine() } }
-                }
-                .padding(.horizontal, 20)
-            } else if let mine = model.mine {
-                if mine.isEmpty {
-                    Text("Themes you publish appear here.").mono(.bodyMedium).foregroundStyle(Mono.muted).padding(.horizontal, 20)
-                }
-                ForEach(mine) { t in
-                    ThemeListRow(title: t.name, subtitle: communityByline(t), selected: active == t.spec, apply: { apply(t) }) {
-                        IconButton(icon: "trash", size: 16, color: Mono.muted) { unpublish(t) }
-                            .accessibilityLabel("Unpublish")
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                if let error = model.mineError {
+                    HStack(spacing: 12) {
+                        Text(error).mono(.bodyMedium).foregroundStyle(Mono.muted).lineLimit(2)
+                        Spacer(minLength: 0)
+                        PillButton(title: String(localized: "Retry")) { Task { await model.loadMine() } }
                     }
+                    .padding(.horizontal, 20)
+                } else if let mine = model.mine {
+                    if mine.isEmpty {
+                        Text("Themes you publish appear here.").mono(.bodyMedium).foregroundStyle(Mono.muted).padding(.horizontal, 20)
+                    }
+                    ForEach(mine) { t in
+                        WithPerceptionTracking {
+                            ThemeListRow(title: t.name, subtitle: communityByline(t), selected: active == t.spec, apply: { apply(t) }) {
+                                IconButton(icon: "trash", size: 16, color: Mono.muted) { unpublish(t) }
+                                    .accessibilityLabel("Unpublish")
+                            }
+                        }
+                    }
+                } else {
+                    ProgressView().tint(Mono.muted).frame(maxWidth: .infinity).padding(.vertical, 12)
                 }
-            } else {
-                ProgressView().tint(Mono.muted).frame(maxWidth: .infinity).padding(.vertical, 12)
             }
         }
     }
@@ -454,84 +477,88 @@ private struct ThemeEditor: View {
     @State private var publishing = false
 
     var body: some View {
-        let store = CustomThemeStore.shared
-        let spec = store.active
-        VStack(alignment: .leading, spacing: 0) {
-            EditorTextField(title: "Name", value: spec.name) { v in store.edit { $0.name = v } }
-            EditorTextField(title: "Author", value: spec.author) { v in store.edit { $0.author = v } }
-            picker("Scheme", value: spec.scheme, options: [("dark", "Dark"), ("light", "Light")]) { v in store.edit { $0.scheme = v } }
+        WithPerceptionTracking {
+            let store = CustomThemeStore.shared
+            let spec = store.active
+            VStack(alignment: .leading, spacing: 0) {
+                EditorTextField(title: "Name", value: spec.name) { v in store.edit { $0.name = v } }
+                EditorTextField(title: "Author", value: spec.author) { v in store.edit { $0.author = v } }
+                picker("Scheme", value: spec.scheme, options: [("dark", "Dark"), ("light", "Light")]) { v in store.edit { $0.scheme = v } }
 
-            ThemeSectionTitle(text: "Colors")
-            ForEach(ThemeColorKey.allCases) { key in
-                ThemeColorRow(key: key, value: key.get(spec.colors)) { hex in
-                    store.edit { key.set(&$0.colors, hex) }
-                    if key == .accent { refresh() }
+                ThemeSectionTitle(text: "Colors")
+                ForEach(ThemeColorKey.allCases) { key in
+                    WithPerceptionTracking {
+                        ThemeColorRow(key: key, value: key.get(spec.colors)) { hex in
+                            store.edit { key.set(&$0.colors, hex) }
+                            if key == .accent { refresh() }
+                        }
+                    }
                 }
-            }
 
-            ThemeSectionTitle(text: "Fonts")
-            EditorTextField(title: "Body font", value: spec.fonts.body, placeholder: "Inter", commitOnSubmit: true) { v in store.edit { $0.fonts.body = v } }
-            EditorTextField(title: "Display font", value: spec.fonts.display, placeholder: "Same as body", commitOnSubmit: true) { v in store.edit { $0.fonts.display = v } }
-            Text("Any family from Google Fonts, e.g. Space Grotesk.")
-                .mono(.bodySmall)
-                .foregroundStyle(Mono.muted)
+                ThemeSectionTitle(text: "Fonts")
+                EditorTextField(title: "Body font", value: spec.fonts.body, placeholder: "Inter", commitOnSubmit: true) { v in store.edit { $0.fonts.body = v } }
+                EditorTextField(title: "Display font", value: spec.fonts.display, placeholder: "Same as body", commitOnSubmit: true) { v in store.edit { $0.fonts.display = v } }
+                Text("Any family from Google Fonts, e.g. Space Grotesk.")
+                    .mono(.bodySmall)
+                    .foregroundStyle(Mono.muted)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+
+                ThemeSectionTitle(text: "Scale")
+                slider("Text size", value: spec.scale.text, range: 0.8...1.4, step: 0.05) { v in store.edit { $0.scale.text = v } }
+                slider("Font weight", value: spec.scale.weight, range: 0.8...1.3, step: 0.05) { v in store.edit { $0.scale.weight = v } }
+                slider("Corner radius", value: spec.scale.radius, range: 0...2.5, step: 0.1) { v in store.edit { $0.scale.radius = v } }
+                slider("Spacing", value: spec.scale.density, range: 0.7...1.4, step: 0.05) { v in store.edit { $0.scale.density = v } }
+
+                ThemeSectionTitle(text: "Layout")
+                picker("Covers", value: spec.layout.covers, options: [("rounded", "Rounded"), ("square", "Square"), ("circle", "Circle")]) { v in store.edit { $0.layout.covers = v } }
+                picker("Cards", value: spec.layout.cards, options: [("small", "Small"), ("medium", "Medium"), ("large", "Large")]) { v in store.edit { $0.layout.cards = v } }
+                picker("Player", value: spec.layout.player, options: [("floating", "Floating"), ("docked", "Docked"), ("minimal", "Minimal")]) { v in store.edit { $0.layout.player = v } }
+                picker("Headings", value: spec.layout.headings, options: [("normal", "Normal"), ("upper", "Upper"), ("lower", "Lower")]) { v in store.edit { $0.layout.headings = v } }
+
+                ThemeSectionTitle(text: "Effects")
+                toggle("Liquid Glass", "See-through bars, buttons and menus", isOn: spec.effects.glass) { v in store.edit { $0.effects.glass = v } }
+                toggle("Shadows", "Drop shadows under covers and popups", isOn: spec.effects.shadows) { v in store.edit { $0.effects.shadows = v } }
+                toggle("Borders", "Outlines and dividers", isOn: spec.effects.borders) { v in store.edit { $0.effects.borders = v } }
+                slider("Glow", value: spec.effects.glow, range: 0...1, step: 0.05) { v in store.edit { $0.effects.glow = v } }
+
+                HStack(spacing: 10) {
+                    PillButton(title: String(localized: "Save to My themes"), icon: "square.and.arrow.down.on.square", filled: true) {
+                        store.save(store.active)
+                        router.showToast(String(localized: "Saved to My themes"))
+                    }
+                    PillButton(title: String(localized: "Reset")) {
+                        withAnimation(.easeInOut(duration: 0.25)) { store.reset() }
+                        refresh()
+                    }
+                }
                 .padding(.horizontal, 20)
-                .padding(.top, 4)
-
-            ThemeSectionTitle(text: "Scale")
-            slider("Text size", value: spec.scale.text, range: 0.8...1.4, step: 0.05) { v in store.edit { $0.scale.text = v } }
-            slider("Font weight", value: spec.scale.weight, range: 0.8...1.3, step: 0.05) { v in store.edit { $0.scale.weight = v } }
-            slider("Corner radius", value: spec.scale.radius, range: 0...2.5, step: 0.1) { v in store.edit { $0.scale.radius = v } }
-            slider("Spacing", value: spec.scale.density, range: 0.7...1.4, step: 0.05) { v in store.edit { $0.scale.density = v } }
-
-            ThemeSectionTitle(text: "Layout")
-            picker("Covers", value: spec.layout.covers, options: [("rounded", "Rounded"), ("square", "Square"), ("circle", "Circle")]) { v in store.edit { $0.layout.covers = v } }
-            picker("Cards", value: spec.layout.cards, options: [("small", "Small"), ("medium", "Medium"), ("large", "Large")]) { v in store.edit { $0.layout.cards = v } }
-            picker("Player", value: spec.layout.player, options: [("floating", "Floating"), ("docked", "Docked"), ("minimal", "Minimal")]) { v in store.edit { $0.layout.player = v } }
-            picker("Headings", value: spec.layout.headings, options: [("normal", "Normal"), ("upper", "Upper"), ("lower", "Lower")]) { v in store.edit { $0.layout.headings = v } }
-
-            ThemeSectionTitle(text: "Effects")
-            toggle("Liquid Glass", "See-through bars, buttons and menus", isOn: spec.effects.glass) { v in store.edit { $0.effects.glass = v } }
-            toggle("Shadows", "Drop shadows under covers and popups", isOn: spec.effects.shadows) { v in store.edit { $0.effects.shadows = v } }
-            toggle("Borders", "Outlines and dividers", isOn: spec.effects.borders) { v in store.edit { $0.effects.borders = v } }
-            slider("Glow", value: spec.effects.glow, range: 0...1, step: 0.05) { v in store.edit { $0.effects.glow = v } }
-
-            HStack(spacing: 10) {
-                PillButton(title: String(localized: "Save to My themes"), icon: "square.and.arrow.down.on.square", filled: true) {
-                    store.save(store.active)
-                    router.showToast(String(localized: "Saved to My themes"))
+                .padding(.top, 28)
+                Group {
+                    if publish != nil {
+                        PillButton(title: String(localized: "Publish"), icon: "globe") { confirming = true }
+                            .disabled(publishing)
+                    } else {
+                        PillButton(title: String(localized: "Sign in to publish"), icon: "person.crop.circle", action: signIn)
+                    }
                 }
-                PillButton(title: String(localized: "Reset")) {
-                    withAnimation(.easeInOut(duration: 0.25)) { store.reset() }
-                    refresh()
-                }
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 28)
-            Group {
-                if publish != nil {
-                    PillButton(title: String(localized: "Publish"), icon: "globe") { confirming = true }
-                        .disabled(publishing)
-                } else {
-                    PillButton(title: String(localized: "Sign in to publish"), icon: "person.crop.circle", action: signIn)
+            .alert(String(localized: "Publish “\(spec.name)”?"), isPresented: $confirming) {
+                Button("Publish") {
+                    guard let publish else { return }
+                    let current = store.active
+                    publishing = true
+                    Task {
+                        await publish(current)
+                        publishing = false
+                    }
                 }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Anyone will be able to find and apply it in Community themes. You can unpublish it later.")
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 10)
-        }
-        .alert(String(localized: "Publish “\(spec.name)”?"), isPresented: $confirming) {
-            Button("Publish") {
-                guard let publish else { return }
-                let current = store.active
-                publishing = true
-                Task {
-                    await publish(current)
-                    publishing = false
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Anyone will be able to find and apply it in Community themes. You can unpublish it later.")
         }
     }
 
@@ -586,30 +613,32 @@ private struct EditorTextField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).mono(.titleSmall).foregroundStyle(Mono.text)
-            TextField(placeholder, text: $text)
-                .focused($focused)
-                .submitLabel(.done)
-                .autocorrectionDisabled()
-                .font(ThemeLook.fixed(size: 15))
-                .foregroundStyle(Mono.text)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .onSubmit { commit(text); text = value }
-                .onChange(of: text) { if !commitOnSubmit, focused { commit(text) } }
-                .onChange(of: focused) { _, f in
-                    if !f {
-                        if commitOnSubmit, text != value { commit(text) }
-                        text = value
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).mono(.titleSmall).foregroundStyle(Mono.text)
+                TextField(placeholder, text: $text)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .autocorrectionDisabled()
+                    .font(ThemeLook.fixed(size: 15))
+                    .foregroundStyle(Mono.text)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .onSubmit { commit(text); text = value }
+                    .onChangeCompat(of: text) { if !commitOnSubmit, focused { commit(text) } }
+                    .onChangeCompat(of: focused) { _, f in
+                        if !f {
+                            if commitOnSubmit, text != value { commit(text) }
+                            text = value
+                        }
                     }
-                }
-                .onChange(of: value) { if !focused { text = value } }
-                .onAppear { text = value }
+                    .onChangeCompat(of: value) { if !focused { text = value } }
+                    .onAppear { text = value }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 6)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 6)
     }
 }
 
@@ -672,28 +701,30 @@ private struct ThemeColorRow: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            ColorPicker(selection: Binding(get: { Color(hexString: value) }, set: { commit($0.hexString) }), supportsOpacity: false) {
-                Text(key.title).mono(.titleSmall).foregroundStyle(Mono.text)
+        WithPerceptionTracking {
+            HStack(spacing: 12) {
+                ColorPicker(selection: Binding(get: { Color(hexString: value) }, set: { commit($0.hexString) }), supportsOpacity: false) {
+                    Text(key.title).mono(.titleSmall).foregroundStyle(Mono.text)
+                }
+                TextField("#000000", text: $text)
+                    .focused($focused)
+                    .submitLabel(.done)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14, design: .monospaced))
+                    .foregroundStyle(Mono.text)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 92)
+                    .padding(.vertical, 7)
+                    .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .onSubmit(apply)
+                    .onChangeCompat(of: focused) { _, f in if !f { apply() } }
+                    .onChangeCompat(of: value) { if !focused { text = value } }
+                    .onAppear { text = value }
             }
-            TextField("#000000", text: $text)
-                .focused($focused)
-                .submitLabel(.done)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(.system(size: 14, design: .monospaced))
-                .foregroundStyle(Mono.text)
-                .multilineTextAlignment(.center)
-                .frame(width: 92)
-                .padding(.vertical, 7)
-                .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .onSubmit(apply)
-                .onChange(of: focused) { _, f in if !f { apply() } }
-                .onChange(of: value) { if !focused { text = value } }
-                .onAppear { text = value }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 4)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 4)
     }
 
     private func apply() {

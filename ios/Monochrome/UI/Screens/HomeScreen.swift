@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 private let songRowHeight: CGFloat = 62
 
@@ -20,36 +21,38 @@ struct HomeScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Chip(text: String(localized: "Home"), selected: tab == 0) { tab = 0 }
-                        Chip(text: String(localized: "Explore"), selected: tab == 1) { tab = 1 }
-                        if showPicks { Chip(text: String(localized: "Editor's picks"), selected: tab == 2) { tab = 2 } }
-                        Chip(text: String(localized: "Podcasts"), selected: false) { router.open(.podcasts) }
-                        Chip(text: String(localized: "Unreleased Music"), selected: false) { router.open(.unreleased) }
+        WithPerceptionTracking {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Chip(text: String(localized: "Home"), selected: tab == 0) { tab = 0 }
+                            Chip(text: String(localized: "Explore"), selected: tab == 1) { tab = 1 }
+                            if showPicks { Chip(text: String(localized: "Editor's picks"), selected: tab == 2) { tab = 2 } }
+                            Chip(text: String(localized: "Podcasts"), selected: false) { router.open(.podcasts) }
+                            Chip(text: String(localized: "Unreleased Music"), selected: false) { router.open(.unreleased) }
+                        }
+                        .padding(.horizontal, 16)
                     }
-                    .padding(.horizontal, 16)
+                    .unclippedScroll()
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
+                    if tab == 0 { homeContent } else if tab == 1 { exploreContent } else { EditorsPicks() }
+                    Color.clear.frame(height: 24)
                 }
-                .scrollClipDisabled()
-                .padding(.top, 4)
-                .padding(.bottom, 8)
-                if tab == 0 { homeContent } else if tab == 1 { exploreContent } else { EditorsPicks() }
-                Color.clear.frame(height: 24)
             }
+            .scrollIndicators(.hidden)
+            .background(Mono.black)
+            .hideNavBar()
+            .task(id: "\(hasActivity)|\(tab)") { if hasActivity && tab == 0 { feed.ensure() } }
+            .task(id: "\(tab)|\(genre)") {
+                guard tab == 1 else { return }
+                feed.ensureGenres()
+                feed.ensureExplore(genre.isEmpty ? nil : genre)
+            }
+            .onChangeCompat(of: showPicks) { if !showPicks && tab == 2 { tab = 0 } }
         }
-        .scrollIndicators(.hidden)
-        .background(Mono.black)
-        .hideNavBar()
-        .task(id: "\(hasActivity)|\(tab)") { if hasActivity && tab == 0 { feed.ensure() } }
-        .task(id: "\(tab)|\(genre)") {
-            guard tab == 1 else { return }
-            feed.ensureGenres()
-            feed.ensureExplore(genre.isEmpty ? nil : genre)
-        }
-        .onChange(of: showPicks) { if !showPicks && tab == 2 { tab = 0 } }
     }
 
     private var header: some View {
@@ -77,9 +80,11 @@ struct HomeScreen: View {
         if !shortcuts.isEmpty {
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 ForEach(Array(stride(from: 0, to: shortcuts.count, by: 2)), id: \.self) { i in
-                    GridRow {
-                        ShortcutTile(item: shortcuts[i])
-                        if i + 1 < shortcuts.count { ShortcutTile(item: shortcuts[i + 1]) } else { Color.clear.frame(height: 56) }
+                    WithPerceptionTracking {
+                        GridRow {
+                            ShortcutTile(item: shortcuts[i])
+                            if i + 1 < shortcuts.count { ShortcutTile(item: shortcuts[i + 1]) } else { Color.clear.frame(height: 56) }
+                        }
                     }
                 }
             }
@@ -94,10 +99,12 @@ struct HomeScreen: View {
                 ShelfHeader(title: String(localized: "Jump back in"), icon: library.state.recents.isEmpty ? nil : "trash") { library.clearRecents() }
                 HScroller {
                     ForEach(jump) { j in
-                        Button(action: j.action) {
-                            MediaCard(artwork: j.artwork, title: j.title, subtitle: j.subtitle, circle: j.circle, width: 140)
+                        WithPerceptionTracking {
+                            Button(action: j.action) {
+                                MediaCard(artwork: j.artwork, title: j.title, subtitle: j.subtitle, circle: j.circle, width: 140)
+                            }
+                            .buttonStyle(PressStyle())
                         }
-                        .buttonStyle(PressStyle())
                     }
                 }
             }
@@ -121,7 +128,7 @@ struct HomeScreen: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 Chip(text: String(localized: "All"), selected: genre.isEmpty) { genre = "" }
-                ForEach(feed.genres) { g in Chip(text: g.name, selected: false) { router.open(.genre(g.id, g.name)) } }
+                ForEach(feed.genres) { g in WithPerceptionTracking { Chip(text: g.name, selected: false) { router.open(.genre(g.id, g.name)) } } }
             }
             .padding(.horizontal, 16)
         }
@@ -205,17 +212,19 @@ struct Chip: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(text)
-                .mono(.labelLarge)
-                .foregroundStyle(selected ? Mono.black : Mono.text)
-                .lineLimit(1)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .glassChip(selected: selected)
+        WithPerceptionTracking {
+            Button(action: action) {
+                Text(text)
+                    .mono(.labelLarge)
+                    .foregroundStyle(selected ? Mono.black : Mono.text)
+                    .lineLimit(1)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .glassChip(selected: selected)
+            }
+            .buttonStyle(PressStyle())
+            .animation(.easeOut(duration: 0.18), value: selected)
         }
-        .buttonStyle(PressStyle())
-        .animation(.easeOut(duration: 0.18), value: selected)
     }
 }
 
@@ -226,18 +235,20 @@ struct ShelfHeader: View {
     var action: () -> Void = {}
 
     var body: some View {
-        HStack {
-            Text(title).mono(.titleLarge).foregroundStyle(Mono.text).frame(maxWidth: .infinity, alignment: .leading)
-            if let icon {
-                IconButton(icon: icon, size: 17, color: enabled ? Mono.muted : Mono.faint, frame: 40, action: action)
-                    .disabled(!enabled)
+        WithPerceptionTracking {
+            HStack {
+                Text(title).mono(.titleLarge).foregroundStyle(Mono.text).frame(maxWidth: .infinity, alignment: .leading)
+                if let icon {
+                    IconButton(icon: icon, size: 17, color: enabled ? Mono.muted : Mono.faint, frame: 40, action: action)
+                        .disabled(!enabled)
+                }
             }
+            .frame(height: 40)
+            .padding(.leading, 20)
+            .padding(.trailing, 8)
+            .padding(.top, 24)
+            .padding(.bottom, 8)
         }
-        .frame(height: 40)
-        .padding(.leading, 20)
-        .padding(.trailing, 8)
-        .padding(.top, 24)
-        .padding(.bottom, 8)
     }
 }
 
@@ -245,12 +256,14 @@ private struct ShelfPlaceholder: View {
     let text: String
 
     var body: some View {
-        Text(text)
-            .mono(.bodyMedium)
-            .foregroundStyle(Mono.muted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+        WithPerceptionTracking {
+            Text(text)
+                .mono(.bodyMedium)
+                .foregroundStyle(Mono.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+        }
     }
 }
 
@@ -266,41 +279,49 @@ struct SongsShelf: View {
     @Environment(PlayerEngine.self) private var player
 
     var body: some View {
-        if shelf.pending {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(0..<4, id: \.self) { _ in
-                    HStack(spacing: 14) {
-                        Skeleton(radius: 4).frame(width: 48, height: 48)
-                        VStack(alignment: .leading, spacing: 8) {
-                            Skeleton(radius: 3).frame(width: 180, height: 14)
-                            Skeleton(radius: 3).frame(width: 110, height: 11)
+        WithPerceptionTracking {
+            if shelf.pending {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        WithPerceptionTracking {
+                            HStack(spacing: 14) {
+                                Skeleton(radius: 4).frame(width: 48, height: 48)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Skeleton(radius: 3).frame(width: 180, height: 14)
+                                    Skeleton(radius: 3).frame(width: 110, height: 11)
+                                }
+                            }
+                            .frame(height: songRowHeight)
                         }
                     }
-                    .frame(height: songRowHeight)
                 }
-            }
-            .padding(.horizontal, 20)
-        } else if shelf.items.isEmpty {
-            ShelfPlaceholder(text: shelf.failed ? failed : empty)
-        } else {
-            let tracks = shelf.items
-            let columns = stride(from: 0, to: tracks.count, by: 4).map { Array(tracks.indices[$0..<min($0 + 4, tracks.count)]) }
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 0) {
-                    ForEach(columns, id: \.self) { col in
-                        VStack(spacing: 0) {
-                            ForEach(col, id: \.self) { i in
-                                TrackRow(track: tracks[i]) { player.play(tracks, start: i, from: from) }
-                                    .frame(width: 320, height: songRowHeight)
+                .padding(.horizontal, 20)
+            } else if shelf.items.isEmpty {
+                ShelfPlaceholder(text: shelf.failed ? failed : empty)
+            } else {
+                let tracks = shelf.items
+                let columns = stride(from: 0, to: tracks.count, by: 4).map { Array(tracks.indices[$0..<min($0 + 4, tracks.count)]) }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 0) {
+                        ForEach(columns, id: \.self) { col in
+                            WithPerceptionTracking {
+                                VStack(spacing: 0) {
+                                    ForEach(col, id: \.self) { i in
+                                        WithPerceptionTracking {
+                                            TrackRow(track: tracks[i]) { player.play(tracks, start: i, from: from) }
+                                                .frame(width: 320, height: songRowHeight)
+                                        }
+                                    }
+                                }
+                                .frame(height: songRowHeight * 4, alignment: .top)
                             }
                         }
-                        .frame(height: songRowHeight * 4, alignment: .top)
                     }
+                    .snapTargetLayout()
                 }
-                .scrollTargetLayout()
+                .frame(height: songRowHeight * 4)
+                .snapToViews()
             }
-            .frame(height: songRowHeight * 4)
-            .scrollTargetBehavior(.viewAligned)
         }
     }
 }
@@ -311,12 +332,14 @@ struct AlbumsShelf: View {
     let failed: String
 
     var body: some View {
-        if shelf.pending {
-            CardSkeletons(width: 150, circle: false)
-        } else if shelf.items.isEmpty {
-            ShelfPlaceholder(text: shelf.failed ? failed : empty)
-        } else {
-            HScroller { ForEach(shelf.items) { AlbumCard(album: $0) } }
+        WithPerceptionTracking {
+            if shelf.pending {
+                CardSkeletons(width: 150, circle: false)
+            } else if shelf.items.isEmpty {
+                ShelfPlaceholder(text: shelf.failed ? failed : empty)
+            } else {
+                HScroller { ForEach(shelf.items) { AlbumCard(album: $0) } }
+            }
         }
     }
 }
@@ -327,12 +350,14 @@ struct ArtistsShelf: View {
     let failed: String
 
     var body: some View {
-        if shelf.pending {
-            CardSkeletons(width: 130, circle: true)
-        } else if shelf.items.isEmpty {
-            ShelfPlaceholder(text: shelf.failed ? failed : empty)
-        } else {
-            HScroller { ForEach(shelf.items) { ArtistCard(artist: $0) } }
+        WithPerceptionTracking {
+            if shelf.pending {
+                CardSkeletons(width: 130, circle: true)
+            } else if shelf.items.isEmpty {
+                ShelfPlaceholder(text: shelf.failed ? failed : empty)
+            } else {
+                HScroller { ForEach(shelf.items) { ArtistCard(artist: $0) } }
+            }
         }
     }
 }
@@ -342,18 +367,22 @@ private struct CardSkeletons: View {
     let circle: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            ForEach(0..<3, id: \.self) { _ in
-                VStack(alignment: circle ? .center : .leading, spacing: 0) {
-                    Skeleton(radius: circle ? width / 2 : 6).frame(width: width, height: width)
-                    Skeleton(radius: 3).frame(width: width * 0.7, height: 13).padding(.top, 10)
-                    if !circle { Skeleton(radius: 3).frame(width: width * 0.45, height: 11).padding(.top, 6) }
+        WithPerceptionTracking {
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(0..<3, id: \.self) { _ in
+                    WithPerceptionTracking {
+                        VStack(alignment: circle ? .center : .leading, spacing: 0) {
+                            Skeleton(radius: circle ? width / 2 : 6).frame(width: width, height: width)
+                            Skeleton(radius: 3).frame(width: width * 0.7, height: 13).padding(.top, 10)
+                            if !circle { Skeleton(radius: 3).frame(width: width * 0.45, height: 11).padding(.top, 6) }
+                        }
+                    }
                 }
             }
+            .padding(.horizontal, 20)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .clipped()
         }
-        .padding(.horizontal, 20)
-        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .clipped()
     }
 }
 
@@ -361,28 +390,30 @@ private struct ShortcutTile: View {
     let item: Shortcut
 
     var body: some View {
-        Button(action: item.action) {
-            HStack(spacing: 0) {
-                if item.liked {
-                    LinearGradient(colors: [Color(hex: 0x3A3A3A), Color(hex: 0x8A8A8A)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        .overlay(Image(systemName: "heart.fill").font(.system(size: 22)).foregroundStyle(.white))
-                        .frame(width: 56, height: 56)
-                } else {
-                    Artwork(url: item.artwork, radius: 0, pixels: 160).frame(width: 56, height: 56)
+        WithPerceptionTracking {
+            Button(action: item.action) {
+                HStack(spacing: 0) {
+                    if item.liked {
+                        LinearGradient(colors: [Color(hex: 0x3A3A3A), Color(hex: 0x8A8A8A)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .overlay(Image(systemName: "heart.fill").font(.system(size: 22)).foregroundStyle(.white))
+                            .frame(width: 56, height: 56)
+                    } else {
+                        Artwork(url: item.artwork, radius: 0, pixels: 160).frame(width: 56, height: 56)
+                    }
+                    Text(item.title)
+                        .mono(.titleSmall)
+                        .foregroundStyle(Mono.text)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text(item.title)
-                    .mono(.titleSmall)
-                    .foregroundStyle(Mono.text)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 56)
+                .background(Mono.raised)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
-            .frame(height: 56)
-            .background(Mono.raised)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .buttonStyle(PressStyle(scale: 0.97))
         }
-        .buttonStyle(PressStyle(scale: 0.97))
     }
 }
 
@@ -390,35 +421,39 @@ private struct Welcome: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Welcome to Monochrome").mono(.headlineSmall).foregroundStyle(Mono.text)
-            Text("You haven't listened to anything yet. Search for your favorite songs to get started!")
-                .mono(.bodyMedium)
-                .foregroundStyle(Mono.muted)
-                .padding(.top, 6)
-            Button {
-                router.select(.search)
-                router.searchFocusToken += 1
-            } label: {
-                WelcomeSearchLabel()
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Welcome to Monochrome").mono(.headlineSmall).foregroundStyle(Mono.text)
+                Text("You haven't listened to anything yet. Search for your favorite songs to get started!")
+                    .mono(.bodyMedium)
+                    .foregroundStyle(Mono.muted)
+                    .padding(.top, 6)
+                Button {
+                    router.select(.search)
+                    router.searchFocusToken += 1
+                } label: {
+                    WelcomeSearchLabel()
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 18)
             }
-            .buttonStyle(.plain)
-            .padding(.top, 18)
+            .padding(24)
+            .background(LinearGradient(colors: [Color(hex: 0x1C1C1C), Color(hex: 0x0E0E0E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(16)
         }
-        .padding(24)
-        .background(LinearGradient(colors: [Color(hex: 0x1C1C1C), Color(hex: 0x0E0E0E)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .padding(16)
     }
 }
 
 private struct WelcomeSearchLabel: View {
     var body: some View {
-        if #available(iOS 26, *), ThemeLook.glass {
-            row(icon: Mono.text, text: Mono.muted)
-                .glassEffect(.regular, in: .capsule)
-        } else {
-            row(icon: .black, text: Color(hex: 0x444444))
-                .background(Mono.text, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        WithPerceptionTracking {
+            if #available(iOS 26, *), ThemeLook.glass {
+                row(icon: Mono.text, text: Mono.muted)
+                    .glassEffect(.regular, in: .capsule)
+            } else {
+                row(icon: .black, text: Color(hex: 0x444444))
+                    .background(Mono.text, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
         }
     }
 

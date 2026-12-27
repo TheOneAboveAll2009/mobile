@@ -1,7 +1,8 @@
 import SwiftUI
+import Perception
 
 @MainActor
-@Observable
+@Perceptible
 final class TrackSelection {
     static let shared = TrackSelection()
 
@@ -52,10 +53,12 @@ struct SelectionMark: View {
     let on: Bool
 
     var body: some View {
-        Image(systemName: on ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: 22))
-            .foregroundStyle(on ? Mono.text : Mono.muted)
-            .frame(width: 44, height: 44)
+        WithPerceptionTracking {
+            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 22))
+                .foregroundStyle(on ? Mono.text : Mono.muted)
+                .frame(width: 44, height: 44)
+        }
     }
 }
 
@@ -67,46 +70,48 @@ struct SelectionBar: View {
     private var selection: TrackSelection { .shared }
 
     var body: some View {
-        if selection.active {
-            let tracks = selection.tracks
-            VStack(spacing: 8) {
-                HStack {
-                    Text("\(tracks.count) selected").mono(.titleMedium).foregroundStyle(Mono.text)
-                    Spacer()
-                    Button("Clear") { selection.clear() }
-                        .font(ThemeLook.fixed(size: 14, weight: .semibold))
-                        .foregroundStyle(Mono.muted)
+        WithPerceptionTracking {
+            if selection.active {
+                let tracks = selection.tracks
+                VStack(spacing: 8) {
+                    HStack {
+                        Text("\(tracks.count) selected").mono(.titleMedium).foregroundStyle(Mono.text)
+                        Spacer()
+                        Button("Clear") { selection.clear() }
+                            .font(ThemeLook.fixed(size: 14, weight: .semibold))
+                            .foregroundStyle(Mono.muted)
+                    }
+                    HStack(spacing: 0) {
+                        item("play.fill", "Play") {
+                            player.play(tracks)
+                        }
+                        item("text.badge.plus", "Add to queue") {
+                            if player.blocked { return }
+                            tracks.forEach(player.addToQueue)
+                            router.showToast(String(localized: "Added \(tracks.count) tracks to queue"))
+                        }
+                        item("plus.circle", "Add to playlist") {
+                            router.addToPlaylist = tracks
+                        }
+                        item("arrow.down.circle", "Download") {
+                            downloads.download(tracks)
+                            router.showToast(String(localized: "Downloading \(tracks.count) tracks"))
+                        }
+                        item(allLiked(tracks) ? "heart.fill" : "heart", allLiked(tracks) ? "Unlike" : "Like") {
+                            let unlike = allLiked(tracks)
+                            for t in tracks where library.isLiked(t.id) == unlike { library.toggleLike(t) }
+                            router.showToast(unlike ? String(localized: "Removed from Liked Songs") : String(localized: "Added to Liked Songs"))
+                        }
+                    }
                 }
-                HStack(spacing: 0) {
-                    item("play.fill", "Play") {
-                        player.play(tracks)
-                    }
-                    item("text.badge.plus", "Add to queue") {
-                        if player.blocked { return }
-                        tracks.forEach(player.addToQueue)
-                        router.showToast(String(localized: "Added \(tracks.count) tracks to queue"))
-                    }
-                    item("plus.circle", "Add to playlist") {
-                        router.addToPlaylist = tracks
-                    }
-                    item("arrow.down.circle", "Download") {
-                        downloads.download(tracks)
-                        router.showToast(String(localized: "Downloading \(tracks.count) tracks"))
-                    }
-                    item(allLiked(tracks) ? "heart.fill" : "heart", allLiked(tracks) ? "Unlike" : "Like") {
-                        let unlike = allLiked(tracks)
-                        for t in tracks where library.isLiked(t.id) == unlike { library.toggleLike(t) }
-                        router.showToast(unlike ? String(localized: "Removed from Liked Songs") : String(localized: "Added to Liked Songs"))
-                    }
-                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .glassPanel(radius: 20, fallback: Mono.raised)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 6)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .onChangeCompat(of: router.tab) { selection.clear() }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .glassPanel(radius: 20, fallback: Mono.raised)
-            .padding(.horizontal, 8)
-            .padding(.bottom, 6)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .onChange(of: router.tab) { selection.clear() }
         }
     }
 

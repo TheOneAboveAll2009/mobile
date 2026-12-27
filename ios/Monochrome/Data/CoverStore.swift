@@ -1,7 +1,7 @@
 import Foundation
 import ImageIO
 import MonochromeCore
-import Observation
+import Perception
 import UIKit
 
 struct CustomCoverMap: Sendable {
@@ -24,12 +24,12 @@ struct CoverTarget: Hashable {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class CoverStore {
     static let shared = CoverStore()
 
     private var map = CustomCoverMap()
-    @ObservationIgnored private var core: MonoCore?
+    @PerceptionIgnored private var core: MonoCore?
 
     func attach(_ data: MonoData) {
         core = (data as? CoreData)?.core

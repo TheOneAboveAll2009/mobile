@@ -1,4 +1,5 @@
 import MonochromeCore
+import Perception
 import SwiftUI
 
 private struct RuleItem: Identifiable {
@@ -65,26 +66,28 @@ private struct Choice: View {
     let pick: (String) -> Void
 
     var body: some View {
-        Menu {
-            Picker(name, selection: Binding(get: { value }, set: pick)) {
-                ForEach(options, id: \.self) { Text(label($0)).tag($0) }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(label(value)).font(ThemeLook.fixed(size: 15)).foregroundStyle(Mono.text).lineLimit(1)
-                Spacer(minLength: 0)
-                if options.count > 1 {
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Mono.muted)
+        WithPerceptionTracking {
+            Menu {
+                Picker(name, selection: Binding(get: { value }, set: pick)) {
+                    ForEach(options, id: \.self) { Text(label($0)).tag($0) }
                 }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(label(value)).font(ThemeLook.fixed(size: 15)).foregroundStyle(Mono.text).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if options.count > 1 {
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Mono.muted)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 42)
+                .frame(maxWidth: .infinity)
+                .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            .padding(.horizontal, 12)
-            .frame(height: 42)
-            .frame(maxWidth: .infinity)
-            .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .disabled(options.count < 2)
+            .accessibilityLabel(name)
+            .accessibilityValue(label(value))
         }
-        .disabled(options.count < 2)
-        .accessibilityLabel(name)
-        .accessibilityValue(label(value))
     }
 }
 
@@ -93,27 +96,29 @@ private struct RuleRow: View {
     let onRemove: () -> Void
 
     var body: some View {
-        let ops = smartOps(field: rule.field)
-        let date = ops.contains("inLast")
-        let number = date || ops.contains("atLeast")
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Choice(name: String(localized: "Field"), value: rule.field, options: smartFields(), label: fieldLabel) { rule = smartNewRule(field: $0) }
-                    Choice(name: String(localized: "Condition"), value: rule.op, options: ops, label: opLabel) { rule.op = $0 }
+        WithPerceptionTracking {
+            let ops = smartOps(field: rule.field)
+            let date = ops.contains("inLast")
+            let number = date || ops.contains("atLeast")
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Choice(name: String(localized: "Field"), value: rule.field, options: smartFields(), label: fieldLabel) { rule = smartNewRule(field: $0) }
+                        Choice(name: String(localized: "Condition"), value: rule.op, options: ops, label: opLabel) { rule.op = $0 }
+                    }
+                    if rule.field == "liked" {
+                        Choice(name: String(localized: "Value"), value: rule.value, options: ["true", "false"], label: flagLabel) { rule.value = $0 }
+                    } else {
+                        EditorField(
+                            label: date ? String(localized: "Days") : String(localized: "Value"),
+                            text: Binding(get: { rule.value }, set: { rule.value = number ? digits($0) : String($0.prefix(200)) }),
+                            keyboard: number ? .numberPad : .default
+                        )
+                    }
                 }
-                if rule.field == "liked" {
-                    Choice(name: String(localized: "Value"), value: rule.value, options: ["true", "false"], label: flagLabel) { rule.value = $0 }
-                } else {
-                    EditorField(
-                        label: date ? String(localized: "Days") : String(localized: "Value"),
-                        text: Binding(get: { rule.value }, set: { rule.value = number ? digits($0) : String($0.prefix(200)) }),
-                        keyboard: number ? .numberPad : .default
-                    )
-                }
+                IconButton(icon: "xmark", size: 15, color: Mono.muted, frame: 42, action: onRemove)
+                    .accessibilityLabel("Remove rule")
             }
-            IconButton(icon: "xmark", size: 15, color: Mono.muted, frame: 42, action: onRemove)
-                .accessibilityLabel("Remove rule")
         }
     }
 }
@@ -143,39 +148,41 @@ struct SmartPlaylistEditor: View {
     }
 
     var body: some View {
-        let rules = SmartRules(mode: mode, rules: rows.map(\.rule), sort: sort, limit: UInt32(limit).flatMap { $0 > 0 ? $0 : nil })
-        let complete = smartSupported(rules: rules)
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        EditorScaffold(
-            title: initial == nil ? String(localized: "New smart playlist") : String(localized: "Edit smart playlist"),
-            confirm: initial == nil ? String(localized: "Create") : String(localized: "Save"),
-            canSave: complete && !trimmed.isEmpty
-        ) {
-            onSave(trimmed, rules)
-        } content: {
-            Text("Fills itself with songs from your likes, playlists and history.").mono(.bodyMedium).foregroundStyle(Mono.muted)
-            EditorField(label: String(localized: "Name"), text: Binding(get: { name }, set: { name = String($0.prefix(100)) }))
-            if rows.count > 1 {
-                Choice(name: String(localized: "Match"), value: mode, options: ["all", "any"], label: matchLabel) { mode = $0 }
+        WithPerceptionTracking {
+            let rules = SmartRules(mode: mode, rules: rows.map(\.rule), sort: sort, limit: UInt32(limit).flatMap { $0 > 0 ? $0 : nil })
+            let complete = smartSupported(rules: rules)
+            let trimmed = name.trimmingCharacters(in: .whitespaces)
+            EditorScaffold(
+                title: initial == nil ? String(localized: "New smart playlist") : String(localized: "Edit smart playlist"),
+                confirm: initial == nil ? String(localized: "Create") : String(localized: "Save"),
+                canSave: complete && !trimmed.isEmpty
+            ) {
+                onSave(trimmed, rules)
+            } content: {
+                Text("Fills itself with songs from your likes, playlists and history.").mono(.bodyMedium).foregroundStyle(Mono.muted)
+                EditorField(label: String(localized: "Name"), text: Binding(get: { name }, set: { name = String($0.prefix(100)) }))
+                if rows.count > 1 {
+                    Choice(name: String(localized: "Match"), value: mode, options: ["all", "any"], label: matchLabel) { mode = $0 }
+                }
+                ForEach($rows) { $row in
+                    RuleRow(rule: $row.rule) { rows.removeAll { $0.id == row.id } }
+                }
+                Button { rows.append(RuleItem(rule: smartNewRule(field: "artist"))) } label: {
+                    Label("Add rule", systemImage: "plus").font(ThemeLook.fixed(size: 15, weight: .semibold)).foregroundStyle(Mono.text)
+                        .frame(height: 38).contentShape(Rectangle())
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Sort by").mono(.labelMedium).foregroundStyle(Mono.muted)
+                    Choice(name: String(localized: "Sort by"), value: sort, options: smartSorts(), label: sortLabel) { sort = $0 }
+                }
+                EditorField(label: String(localized: "Song limit"), text: Binding(get: { limit }, set: { limit = digits($0) }), keyboard: .numberPad, hint: rules.limit == nil ? String(localized: "No limit") : nil)
+                if let count { Text("\(count) songs match.").mono(.bodyMedium).foregroundStyle(Mono.text) }
+                Text("Plays and skips are counted separately on each device.").mono(.bodySmall).foregroundStyle(Mono.muted)
             }
-            ForEach($rows) { $row in
-                RuleRow(rule: $row.rule) { rows.removeAll { $0.id == row.id } }
+            .task(id: rules) {
+                let n = complete ? await library.smartCount(rules) : nil
+                if !Task.isCancelled { count = n }
             }
-            Button { rows.append(RuleItem(rule: smartNewRule(field: "artist"))) } label: {
-                Label("Add rule", systemImage: "plus").font(ThemeLook.fixed(size: 15, weight: .semibold)).foregroundStyle(Mono.text)
-                    .frame(height: 38).contentShape(Rectangle())
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Sort by").mono(.labelMedium).foregroundStyle(Mono.muted)
-                Choice(name: String(localized: "Sort by"), value: sort, options: smartSorts(), label: sortLabel) { sort = $0 }
-            }
-            EditorField(label: String(localized: "Song limit"), text: Binding(get: { limit }, set: { limit = digits($0) }), keyboard: .numberPad, hint: rules.limit == nil ? String(localized: "No limit") : nil)
-            if let count { Text("\(count) songs match.").mono(.bodyMedium).foregroundStyle(Mono.text) }
-            Text("Plays and skips are counted separately on each device.").mono(.bodySmall).foregroundStyle(Mono.muted)
-        }
-        .task(id: rules) {
-            let n = complete ? await library.smartCount(rules) : nil
-            if !Task.isCancelled { count = n }
         }
     }
 }

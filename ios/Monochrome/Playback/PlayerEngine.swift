@@ -1,7 +1,7 @@
 import AVFoundation
 import MediaPlayer
 import MonochromeCore
-import Observation
+import Perception
 import QuartzCore
 import UIKit
 
@@ -17,7 +17,7 @@ struct QueueItem: Identifiable, Equatable, Sendable {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class PlayerEngine {
     private(set) var items: [QueueItem] = []
     private(set) var index = 0
@@ -38,37 +38,37 @@ final class PlayerEngine {
     private var anchorTime: CFTimeInterval = CACurrentMediaTime()
     private var anchorRate: Double = 0
 
-    @ObservationIgnored private let data: MonoData
-    @ObservationIgnored private var heard: (UUID, Bool)?
-    @ObservationIgnored private let library: LibraryStore
-    @ObservationIgnored private let downloads: DownloadStore
-    @ObservationIgnored private var player = AVQueuePlayer()
-    @ObservationIgnored private var loaded: [UUID: AVPlayerItem] = [:]
-    @ObservationIgnored private var observations: [NSKeyValueObservation] = []
-    @ObservationIgnored private var itemObservations: [UUID: [NSKeyValueObservation]] = [:]
-    @ObservationIgnored private var loaders: [UUID: CoreAssetLoader] = [:]
-    @ObservationIgnored private var timeObserver: Any?
-    @ObservationIgnored private var prepareTask: Task<Void, Never>?
-    @ObservationIgnored private var pending: UUID?
-    @ObservationIgnored private var preloadTask: Task<Void, Never>?
-    @ObservationIgnored private var autoTask: Task<Void, Never>?
-    @ObservationIgnored private var autoFailedFor: String?
-    @ObservationIgnored private var streams: [String: StreamInfo] = [:]
-    @ObservationIgnored private var itemStreams: [UUID: StreamInfo] = [:]
-    @ObservationIgnored private var retries: [String: Int] = [:]
-    @ObservationIgnored private var reported: Set<String> = []
-    @ObservationIgnored private var nextSeq = 1_000_000
-    @ObservationIgnored private var nowPlayingArtworkURL: String?
-    @ObservationIgnored private var nowPlayingArtwork: MPMediaItemArtwork?
-    @ObservationIgnored weak var caster: DeviceConnect?
-    @ObservationIgnored private var castAdded: [QueueItem] = []
-    @ObservationIgnored var connectEvent: ((Bool) -> Void)?
-    @ObservationIgnored var connectRoute: ((String) -> Bool)?
-    @ObservationIgnored var partyEvent: (() -> Void)?
-    @ObservationIgnored weak var party: PartyStore?
-    @ObservationIgnored var connectVolume: Double = 1 { didSet { applyVolume() } }
-    @ObservationIgnored private var saveTask: Task<Void, Never>?
-    @ObservationIgnored private var savedAt: CFTimeInterval = 0
+    @PerceptionIgnored private let data: MonoData
+    @PerceptionIgnored private var heard: (UUID, Bool)?
+    @PerceptionIgnored private let library: LibraryStore
+    @PerceptionIgnored private let downloads: DownloadStore
+    @PerceptionIgnored private var player = AVQueuePlayer()
+    @PerceptionIgnored private var loaded: [UUID: AVPlayerItem] = [:]
+    @PerceptionIgnored private var observations: [NSKeyValueObservation] = []
+    @PerceptionIgnored private var itemObservations: [UUID: [NSKeyValueObservation]] = [:]
+    @PerceptionIgnored private var loaders: [UUID: CoreAssetLoader] = [:]
+    @PerceptionIgnored private var timeObserver: Any?
+    @PerceptionIgnored private var prepareTask: Task<Void, Never>?
+    @PerceptionIgnored private var pending: UUID?
+    @PerceptionIgnored private var preloadTask: Task<Void, Never>?
+    @PerceptionIgnored private var autoTask: Task<Void, Never>?
+    @PerceptionIgnored private var autoFailedFor: String?
+    @PerceptionIgnored private var streams: [String: StreamInfo] = [:]
+    @PerceptionIgnored private var itemStreams: [UUID: StreamInfo] = [:]
+    @PerceptionIgnored private var retries: [String: Int] = [:]
+    @PerceptionIgnored private var reported: Set<String> = []
+    @PerceptionIgnored private var nextSeq = 1_000_000
+    @PerceptionIgnored private var nowPlayingArtworkURL: String?
+    @PerceptionIgnored private var nowPlayingArtwork: MPMediaItemArtwork?
+    @PerceptionIgnored weak var caster: DeviceConnect?
+    @PerceptionIgnored private var castAdded: [QueueItem] = []
+    @PerceptionIgnored var connectEvent: ((Bool) -> Void)?
+    @PerceptionIgnored var connectRoute: ((String) -> Bool)?
+    @PerceptionIgnored var partyEvent: (() -> Void)?
+    @PerceptionIgnored weak var party: PartyStore?
+    @PerceptionIgnored var connectVolume: Double = 1 { didSet { applyVolume() } }
+    @PerceptionIgnored private var saveTask: Task<Void, Never>?
+    @PerceptionIgnored private var savedAt: CFTimeInterval = 0
     let audio = PlaybackAudio()
 
     init(data: MonoData, library: LibraryStore, downloads: DownloadStore) {
@@ -728,7 +728,7 @@ final class PlayerEngine {
         }
     }
 
-    @ObservationIgnored private var resumeAfterInterruption = false
+    @PerceptionIgnored private var resumeAfterInterruption = false
 
     private func statusChanged(_ status: AVPlayer.TimeControlStatus, rate: Double) {
         guard !casting else { return }

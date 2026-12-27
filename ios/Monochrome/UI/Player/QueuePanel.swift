@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 private struct QueueGroup: Identifiable {
     let id: String
@@ -13,60 +14,66 @@ struct QueuePanel: View {
     @Environment(LibraryStore.self) private var library
 
     var body: some View {
-        let groups = buildGroups()
-        let hasAuto = groups.contains { $0.source == .auto }
-        List {
-            QueueActions()
-            ForEach(groups) { group in
-                Section {
-                    ForEach(group.rows) { item in
-                        QueueRow(track: item.track, canDrag: !player.shuffle)
-                            .contentShape(Rectangle())
-                            .onTapGesture { if let i = index(of: item) { player.skipTo(i) } }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    if let i = index(of: item) { withAnimation { player.remove(i) } }
-                                } label: {
-                                    Label("Remove", systemImage: "trash")
+        WithPerceptionTracking {
+            let groups = buildGroups()
+            let hasAuto = groups.contains { $0.source == .auto }
+            List {
+                QueueActions()
+                ForEach(groups) { group in
+                    WithPerceptionTracking {
+                        Section {
+                            ForEach(group.rows) { item in
+                                WithPerceptionTracking {
+                                    QueueRow(track: item.track, canDrag: !player.shuffle)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { if let i = index(of: item) { player.skipTo(i) } }
+                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                            Button(role: .destructive) {
+                                                if let i = index(of: item) { withAnimation { player.remove(i) } }
+                                            } label: {
+                                                Label("Remove", systemImage: "trash")
+                                            }
+                                            .tint(Color(hex: 0x8E2A2A))
+                                        }
+                                        .listRowInsets(EdgeInsets())
+                                        .listRowBackground(Color.clear)
+                                        .listRowSeparator(.hidden)
                                 }
-                                .tint(Color(hex: 0x8E2A2A))
                             }
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
+                            .onMove(perform: player.shuffle ? nil : { from, to in move(group, from, to) })
+                        } header: {
+                            header(title: group.title, source: group.source)
+                        }
                     }
-                    .onMove(perform: player.shuffle ? nil : { from, to in move(group, from, to) })
-                } header: {
-                    header(title: group.title, source: group.source)
+                }
+                if player.radioLoading {
+                    RadioLoadingLabel().padding(.horizontal, 24).padding(.vertical, 12)
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
+                if !hasAuto, player.radio == nil {
+                    Section {
+                        if !library.state.autoplay {
+                            Text("Turn on to keep the music going with similar songs when your queue ends.")
+                                .mono(.bodyMedium)
+                                .foregroundStyle(.white.opacity(0.5))
+                                .padding(.horizontal, 24)
+                                .padding(.vertical, 4)
+                                .listRowInsets(EdgeInsets())
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                        }
+                    } header: {
+                        header(title: String(localized: "Autoplay"), source: .auto)
+                    }
                 }
             }
-            if player.radioLoading {
-                RadioLoadingLabel().padding(.horizontal, 24).padding(.vertical, 12)
-                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
-            }
-            if !hasAuto, player.radio == nil {
-                Section {
-                    if !library.state.autoplay {
-                        Text("Turn on to keep the music going with similar songs when your queue ends.")
-                            .mono(.bodyMedium)
-                            .foregroundStyle(.white.opacity(0.5))
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 4)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                    }
-                } header: {
-                    header(title: String(localized: "Autoplay"), source: .auto)
-                }
-            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 0)
+            .environment(\.defaultMinListHeaderHeight, 0)
+            .scrollBottomMargin(16)
+            .animation(.spring(ratio: 0.9, stiffness: 400), value: library.state.autoplay)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .environment(\.defaultMinListRowHeight, 0)
-        .environment(\.defaultMinListHeaderHeight, 0)
-        .contentMargins(.bottom, 16, for: .scrollContent)
-        .animation(.spring(ratio: 0.9, stiffness: 400), value: library.state.autoplay)
     }
 
     private func index(of item: QueueItem) -> Int? {
@@ -142,27 +149,29 @@ private struct QueueRow: View {
     let canDrag: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            Artwork(url: track.cover, radius: 4, pixels: 160)
-                .frame(width: 46, height: 46)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.title).mono(.titleSmall).foregroundStyle(.white).lineLimit(1)
-                HStack(spacing: 0) {
-                    if track.explicit { ExplicitBadge() }
-                    Text(track.artistLine).mono(.bodySmall).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+        WithPerceptionTracking {
+            HStack(spacing: 12) {
+                Artwork(url: track.cover, radius: 4, pixels: 160)
+                    .frame(width: 46, height: 46)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title).mono(.titleSmall).foregroundStyle(.white).lineLimit(1)
+                    HStack(spacing: 0) {
+                        if track.explicit { ExplicitBadge() }
+                        Text(track.artistLine).mono(.bodySmall).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if canDrag {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .frame(width: 48, height: 48)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if canDrag {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .frame(width: 48, height: 48)
-            }
+            .padding(.leading, 24)
+            .padding(.trailing, 4)
+            .padding(.vertical, 6)
+            .opacity(MenuStore.shared.hides(track) ? 0.4 : 1)
         }
-        .padding(.leading, 24)
-        .padding(.trailing, 4)
-        .padding(.vertical, 6)
-        .opacity(MenuStore.shared.hides(track) ? 0.4 : 1)
     }
 }

@@ -1,4 +1,4 @@
-import Observation
+import Perception
 import SwiftUI
 
 enum Tab: Hashable, CaseIterable {
@@ -61,7 +61,7 @@ enum Route: Hashable {
 enum PlayerPanel: Hashable { case art, lyrics, queue }
 
 @MainActor
-@Observable
+@Perceptible
 final class Router {
     var tab: Tab = .home
     var paths: [Tab: [Route]] = [.home: [], .search: [], .library: []]
@@ -74,10 +74,10 @@ final class Router {
     var invite: Invite?
     var partyInvite: Invite?
     var typing = false
-    @ObservationIgnored weak var parties: PartyStore?
-    @ObservationIgnored var waitingInvite: String?
+    @PerceptionIgnored weak var parties: PartyStore?
+    @PerceptionIgnored var waitingInvite: String?
     var searchFocusToken = 0
-    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @PerceptionIgnored private var toastTask: Task<Void, Never>?
 
     func path(_ tab: Tab) -> Binding<[Route]> {
         Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
@@ -136,7 +136,7 @@ final class Router {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class AppModel {
     let data: MonoData
     let library: LibraryStore

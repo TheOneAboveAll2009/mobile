@@ -1,4 +1,5 @@
 import MonochromeCore
+import Perception
 import SwiftUI
 
 private let nameLimit = 64
@@ -16,14 +17,16 @@ private struct MemberAvatar: View {
     let size: CGFloat
 
     var body: some View {
-        if member.avatar == nil, let initial = member.name?.trimmingCharacters(in: .whitespaces).first {
-            Text(String(initial).uppercased())
-                .font(ThemeLook.fixed(size: size * 0.46, weight: .semibold))
-                .foregroundStyle(Mono.text)
-                .frame(width: size, height: size)
-                .background(Mono.elevated, in: Circle())
-        } else {
-            Artwork(url: member.avatar, circle: true, pixels: 132).frame(width: size, height: size)
+        WithPerceptionTracking {
+            if member.avatar == nil, let initial = member.name?.trimmingCharacters(in: .whitespaces).first {
+                Text(String(initial).uppercased())
+                    .font(ThemeLook.fixed(size: size * 0.46, weight: .semibold))
+                    .foregroundStyle(Mono.text)
+                    .frame(width: size, height: size)
+                    .background(Mono.elevated, in: Circle())
+            } else {
+                Artwork(url: member.avatar, circle: true, pixels: 132).frame(width: size, height: size)
+            }
         }
     }
 }
@@ -33,10 +36,12 @@ struct AddedBy: View {
     let trackId: String
 
     var body: some View {
-        if let shared = playlist.shared, shared.members.count > 1, let id = shared.addedBy[trackId], let member = shared.members.first(where: { $0.id == id }) {
-            MemberAvatar(member: member, size: 22)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(String(localized: "Added by \(member.label)", comment: "Screen reader label for the small picture next to a song. %@ is a person's name."))
+        WithPerceptionTracking {
+            if let shared = playlist.shared, shared.members.count > 1, let id = shared.addedBy[trackId], let member = shared.members.first(where: { $0.id == id }) {
+                MemberAvatar(member: member, size: 22)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(String(localized: "Added by \(member.label)", comment: "Screen reader label for the small picture next to a song. %@ is a person's name."))
+            }
         }
     }
 }
@@ -48,17 +53,19 @@ private struct WideButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                if busy { ProgressView().tint(Mono.muted) } else { Text(title).mono(.labelLarge) }
+        WithPerceptionTracking {
+            Button(action: action) {
+                ZStack {
+                    if busy { ProgressView().tint(Mono.muted) } else { Text(title).mono(.labelLarge) }
+                }
+                .foregroundStyle(enabled && !busy ? Mono.onText : Mono.muted)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(enabled && !busy ? Mono.text : Mono.elevated, in: Capsule())
             }
-            .foregroundStyle(enabled && !busy ? Mono.onText : Mono.muted)
-            .frame(maxWidth: .infinity)
-            .frame(height: 48)
-            .background(enabled && !busy ? Mono.text : Mono.elevated, in: Capsule())
+            .buttonStyle(PressStyle(scale: 0.98))
+            .disabled(!enabled || busy)
         }
-        .buttonStyle(PressStyle(scale: 0.98))
-        .disabled(!enabled || busy)
     }
 }
 
@@ -68,17 +75,19 @@ private struct SoftButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
-                Text(title).mono(.labelLarge)
+        WithPerceptionTracking {
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    if let icon { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
+                    Text(title).mono(.labelLarge)
+                }
+                .foregroundStyle(Mono.text)
+                .padding(.horizontal, 18)
+                .frame(height: 40)
+                .background(Mono.text.opacity(0.1), in: Capsule())
             }
-            .foregroundStyle(Mono.text)
-            .padding(.horizontal, 18)
-            .frame(height: 40)
-            .background(Mono.text.opacity(0.1), in: Capsule())
+            .buttonStyle(PressStyle())
         }
-        .buttonStyle(PressStyle())
     }
 }
 
@@ -86,14 +95,18 @@ private struct Hint: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).mono(.bodyMedium).foregroundStyle(Mono.muted).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        WithPerceptionTracking {
+            Text(text).mono(.bodyMedium).foregroundStyle(Mono.muted).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
 private struct Problem: View {
     let text: String?
     var body: some View {
-        if let text { Text(text).mono(.bodyMedium).foregroundStyle(Mono.error).frame(maxWidth: .infinity, alignment: .leading) }
+        WithPerceptionTracking {
+            if let text { Text(text).mono(.bodyMedium).foregroundStyle(Mono.error).frame(maxWidth: .infinity, alignment: .leading) }
+        }
     }
 }
 
@@ -101,11 +114,13 @@ private struct NameField: View {
     @Binding var name: String
 
     var body: some View {
-        EditorField(
-            label: String(localized: "Your name", comment: "Text field label: the display name others will see."),
-            text: Binding(get: { name }, set: { name = String($0.prefix(nameLimit)) }),
-            hint: String(localized: "Others in the playlist see this. It also becomes the display name on your profile.", comment: "Hint under the \"Your name\" field.")
-        )
+        WithPerceptionTracking {
+            EditorField(
+                label: String(localized: "Your name", comment: "Text field label: the display name others will see."),
+                text: Binding(get: { name }, set: { name = String($0.prefix(nameLimit)) }),
+                hint: String(localized: "Others in the playlist see this. It also becomes the display name on your profile.", comment: "Hint under the \"Your name\" field.")
+            )
+        }
     }
 }
 
@@ -130,35 +145,37 @@ struct CollaborateSheet: View {
     @State private var note: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Collaborate on \(playlist.name)").mono(.titleLarge).foregroundStyle(Mono.text)
-                if let shared = playlist.shared { people(shared) } else { start }
-                Problem(text: problem)
+        WithPerceptionTracking {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Collaborate on \(playlist.name)").mono(.titleLarge).foregroundStyle(Mono.text)
+                    if let shared = playlist.shared { people(shared) } else { start }
+                    Problem(text: problem)
+                }
+                .padding(20)
+                .padding(.top, 12)
             }
-            .padding(20)
-            .padding(.top, 12)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .sheetChrome()
-        .task(id: account.user?.id) {
-            guard account.user != nil, playlist.shared == nil else { return }
-            nameless = (try? await model.data.shared.needsName()) ?? false
-            if name.isEmpty { name = String((account.user?.name ?? "").prefix(nameLimit)) }
-        }
-        .alert(String(localized: "Remove \(removing?.label ?? "")?", comment: "Confirmation dialog title. %@ is a person's name."), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { m in
-            Button("Cancel", role: .cancel) {}
-            Button("Remove", role: .destructive) { run { try await model.data.shared.removeMember(id: playlist.id, member: m.id) } }
-        } message: { _ in
-            Text("They lose the playlist, and the invite link changes so they can't use the old one. Songs they added stay.")
-        }
-        .alert("Leave playlist?", isPresented: $leaving) {
-            Button("Cancel", role: .cancel) {}
-            Button("Leave", role: .destructive) { dismiss(); onLeave() }
-        } message: {
-            Text("\"\(playlist.name)\" disappears from your library. Songs you added stay for the others.")
+            .bounceOnlyWhenNeeded()
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .sheetChrome()
+            .task(id: account.user?.id) {
+                guard account.user != nil, playlist.shared == nil else { return }
+                nameless = (try? await model.data.shared.needsName()) ?? false
+                if name.isEmpty { name = String((account.user?.name ?? "").prefix(nameLimit)) }
+            }
+            .alert(String(localized: "Remove \(removing?.label ?? "")?", comment: "Confirmation dialog title. %@ is a person's name."), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { m in
+                Button("Cancel", role: .cancel) {}
+                Button("Remove", role: .destructive) { run { try await model.data.shared.removeMember(id: playlist.id, member: m.id) } }
+            } message: { _ in
+                Text("They lose the playlist, and the invite link changes so they can't use the old one. Songs they added stay.")
+            }
+            .alert("Leave playlist?", isPresented: $leaving) {
+                Button("Cancel", role: .cancel) {}
+                Button("Leave", role: .destructive) { dismiss(); onLeave() }
+            } message: {
+                Text("\"\(playlist.name)\" disappears from your library. Songs you added stay for the others.")
+            }
         }
     }
 
@@ -189,17 +206,19 @@ struct CollaborateSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(peopleCount(shared.members.count)).mono(.titleMedium).foregroundStyle(Mono.text).padding(.bottom, 4)
             ForEach(shared.members, id: \.id) { m in
-                HStack(spacing: 12) {
-                    MemberAvatar(member: m, size: 36).accessibilityHidden(true)
-                    Text(m.label).mono(.bodyLarge).foregroundStyle(Mono.text).lineLimit(1)
-                    Spacer()
-                    Text(tags(m)).mono(.bodyMedium).foregroundStyle(Mono.muted)
-                    if shared.owner, !m.owner {
-                        IconButton(icon: "xmark", size: 15, color: Mono.muted, frame: 40) { removing = m }
-                            .accessibilityLabel("Remove \(m.label)")
+                WithPerceptionTracking {
+                    HStack(spacing: 12) {
+                        MemberAvatar(member: m, size: 36).accessibilityHidden(true)
+                        Text(m.label).mono(.bodyLarge).foregroundStyle(Mono.text).lineLimit(1)
+                        Spacer()
+                        Text(tags(m)).mono(.bodyMedium).foregroundStyle(Mono.muted)
+                        if shared.owner, !m.owner {
+                            IconButton(icon: "xmark", size: 15, color: Mono.muted, frame: 40) { removing = m }
+                                .accessibilityLabel("Remove \(m.label)")
+                        }
                     }
+                    .frame(height: 50)
                 }
-                .frame(height: 50)
             }
         }
         if !shared.owner {
@@ -295,38 +314,40 @@ struct JoinSheet: View {
     @State private var name = ""
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                if loading {
-                    ProgressView().tint(Mono.text).frame(maxWidth: .infinity, minHeight: 260)
-                } else if let preview {
-                    content(preview)
-                } else if let problem {
-                    MessageState(icon: "wifi.exclamationmark", title: problem, action: String(localized: "Try again"), onAction: { attempt += 1 })
-                } else {
-                    MessageState(
-                        icon: "link",
-                        title: String(localized: "This invite link doesn't work", comment: "Title when an invite link is no longer valid."),
-                        message: String(localized: "It may have been reset or turned off. Ask for a new one.", comment: "Body when an invite link is no longer valid.")
-                    )
+        WithPerceptionTracking {
+            ScrollView {
+                VStack(spacing: 18) {
+                    if loading {
+                        ProgressView().tint(Mono.text).frame(maxWidth: .infinity, minHeight: 260)
+                    } else if let preview {
+                        content(preview)
+                    } else if let problem {
+                        MessageState(icon: "wifi.exclamationmark", title: problem, action: String(localized: "Try again"), onAction: { attempt += 1 })
+                    } else {
+                        MessageState(
+                            icon: "link",
+                            title: String(localized: "This invite link doesn't work", comment: "Title when an invite link is no longer valid."),
+                            message: String(localized: "It may have been reset or turned off. Ask for a new one.", comment: "Body when an invite link is no longer valid.")
+                        )
+                    }
                 }
+                .padding(20)
+                .padding(.top, 12)
             }
-            .padding(20)
-            .padding(.top, 12)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.fraction(0.65), .large])
-        .presentationDragIndicator(.visible)
-        .sheetChrome()
-        .task(id: "\(attempt)\(account.user?.id ?? "")") {
-            loading = true
-            problem = nil
-            if name.isEmpty { name = String((account.user?.name ?? "").prefix(nameLimit)) }
-            do { preview = try await model.data.shared.preview(code: code) } catch {
-                preview = nil
-                problem = failure(error)
+            .bounceOnlyWhenNeeded()
+            .presentationDetents([.fraction(0.65), .large])
+            .presentationDragIndicator(.visible)
+            .sheetChrome()
+            .task(id: "\(attempt)\(account.user?.id ?? "")") {
+                loading = true
+                problem = nil
+                if name.isEmpty { name = String((account.user?.name ?? "").prefix(nameLimit)) }
+                do { preview = try await model.data.shared.preview(code: code) } catch {
+                    preview = nil
+                    problem = failure(error)
+                }
+                loading = false
             }
-            loading = false
         }
     }
 

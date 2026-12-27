@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 struct EditorsPicks: View {
     @Environment(AppModel.self) private var model
@@ -9,33 +10,37 @@ struct EditorsPicks: View {
     @State private var opening: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ShelfHeader(title: String(localized: "Editor's picks"))
-            if let picks {
-                if picks.isEmpty {
-                    note("No editor's picks available.")
-                } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], alignment: .leading, spacing: 20) {
-                        ForEach(picks) { p in
-                            Button { open(p) } label: { PickCard(pick: p, busy: opening == p.kind + p.id) }
-                                .buttonStyle(PressStyle())
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                ShelfHeader(title: String(localized: "Editor's picks"))
+                if let picks {
+                    if picks.isEmpty {
+                        note("No editor's picks available.")
+                    } else {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], alignment: .leading, spacing: 20) {
+                            ForEach(picks) { p in
+                                WithPerceptionTracking {
+                                    Button { open(p) } label: { PickCard(pick: p, busy: opening == p.kind + p.id) }
+                                        .buttonStyle(PressStyle())
+                                }
+                            }
                         }
+                        .padding(.horizontal, 20)
                     }
-                    .padding(.horizontal, 20)
+                } else if failed {
+                    note("Failed to load editor's picks.")
+                } else {
+                    LoadingState()
                 }
-            } else if failed {
-                note("Failed to load editor's picks.")
-            } else {
-                LoadingState()
             }
-        }
-        .task(id: shuffle) {
-            guard let pages = model.pages else { failed = true; return }
-            do {
-                let all = try await pages.editorsPicks()
-                picks = shuffle ? all.shuffled() : all
-            } catch {
-                failed = picks == nil
+            .task(id: shuffle) {
+                guard let pages = model.pages else { failed = true; return }
+                do {
+                    let all = try await pages.editorsPicks()
+                    picks = shuffle ? all.shuffled() : all
+                } catch {
+                    failed = picks == nil
+                }
             }
         }
     }
@@ -67,27 +72,29 @@ private struct PickCard: View {
     let busy: Bool
 
     var body: some View {
-        let circle = pick.kind == "artist"
-        VStack(alignment: circle ? .center : .leading, spacing: 0) {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay(Artwork(url: pick.artwork, radius: 6, circle: circle, pixels: 480))
-                .overlay { if busy { ProgressView().tint(.white) } }
-            Text(pick.title)
-                .mono(.titleSmall)
-                .foregroundStyle(Mono.text)
-                .lineLimit(circle ? 1 : 2)
-                .multilineTextAlignment(circle ? .center : .leading)
-                .frame(maxWidth: .infinity, alignment: circle ? .center : .leading)
-                .padding(.top, 10)
-            Text([pick.subtitle, pick.year].compactMap { $0?.nilIfEmpty }.joined(separator: " · "))
-                .mono(.bodySmall)
-                .foregroundStyle(Mono.muted)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: circle ? .center : .leading)
-                .padding(.top, 2)
+        WithPerceptionTracking {
+            let circle = pick.kind == "artist"
+            VStack(alignment: circle ? .center : .leading, spacing: 0) {
+                Color.clear
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay(Artwork(url: pick.artwork, radius: 6, circle: circle, pixels: 480))
+                    .overlay { if busy { ProgressView().tint(.white) } }
+                Text(pick.title)
+                    .mono(.titleSmall)
+                    .foregroundStyle(Mono.text)
+                    .lineLimit(circle ? 1 : 2)
+                    .multilineTextAlignment(circle ? .center : .leading)
+                    .frame(maxWidth: .infinity, alignment: circle ? .center : .leading)
+                    .padding(.top, 10)
+                Text([pick.subtitle, pick.year].compactMap { $0?.nilIfEmpty }.joined(separator: " · "))
+                    .mono(.bodySmall)
+                    .foregroundStyle(Mono.muted)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: circle ? .center : .leading)
+                    .padding(.top, 2)
+            }
+            .contentShape(Rectangle())
         }
-        .contentShape(Rectangle())
     }
 }
 
@@ -98,38 +105,40 @@ struct GenreScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let data = feed.explore[id] ?? ExploreShelves()
-        let empty = !data.newAlbums.loading && !data.tracks.loading && !data.albums.loading
-            && data.newAlbums.items.isEmpty && data.tracks.items.isEmpty && data.albums.items.isEmpty
-            && data.newAlbums.at != .distantPast
-        let failed = data.newAlbums.failed && data.tracks.failed && data.albums.failed
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    IconButton(icon: "chevron.backward", size: 18, frame: 44, glass: true) { dismiss() }
-                    Text(name).mono(.titleLarge).foregroundStyle(Mono.text).lineLimit(1)
-                    Spacer()
+        WithPerceptionTracking {
+            let data = feed.explore[id] ?? ExploreShelves()
+            let empty = !data.newAlbums.loading && !data.tracks.loading && !data.albums.loading
+                && data.newAlbums.items.isEmpty && data.tracks.items.isEmpty && data.albums.items.isEmpty
+                && data.newAlbums.at != .distantPast
+            let failed = data.newAlbums.failed && data.tracks.failed && data.albums.failed
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 4) {
+                        IconButton(icon: "chevron.backward", size: 18, frame: 44, glass: true) { dismiss() }
+                        Text(name).mono(.titleLarge).foregroundStyle(Mono.text).lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 4)
+                    if failed {
+                        MessageState(icon: "exclamationmark.triangle", title: String(localized: "Failed to load genre content."), action: String(localized: "Retry")) { feed.ensureExplore(id, force: true) }
+                    } else if empty {
+                        MessageState(icon: "music.note", title: String(localized: "No content available for this genre."))
+                    } else {
+                        ShelfHeader(title: String(localized: "New & Noteworthy"))
+                        AlbumsShelf(shelf: data.newAlbums, empty: String(localized: "No new releases found."), failed: String(localized: "Failed to load new releases."))
+                        ShelfHeader(title: String(localized: "Trending Tracks"))
+                        SongsShelf(shelf: data.tracks, empty: String(localized: "No trending tracks found."), failed: String(localized: "Failed to load trending tracks."), from: name)
+                        ShelfHeader(title: String(localized: "Trending Albums"))
+                        AlbumsShelf(shelf: data.albums, empty: String(localized: "No trending albums found."), failed: String(localized: "Failed to load trending albums."))
+                    }
+                    Color.clear.frame(height: 24)
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
-                if failed {
-                    MessageState(icon: "exclamationmark.triangle", title: String(localized: "Failed to load genre content."), action: String(localized: "Retry")) { feed.ensureExplore(id, force: true) }
-                } else if empty {
-                    MessageState(icon: "music.note", title: String(localized: "No content available for this genre."))
-                } else {
-                    ShelfHeader(title: String(localized: "New & Noteworthy"))
-                    AlbumsShelf(shelf: data.newAlbums, empty: String(localized: "No new releases found."), failed: String(localized: "Failed to load new releases."))
-                    ShelfHeader(title: String(localized: "Trending Tracks"))
-                    SongsShelf(shelf: data.tracks, empty: String(localized: "No trending tracks found."), failed: String(localized: "Failed to load trending tracks."), from: name)
-                    ShelfHeader(title: String(localized: "Trending Albums"))
-                    AlbumsShelf(shelf: data.albums, empty: String(localized: "No trending albums found."), failed: String(localized: "Failed to load trending albums."))
-                }
-                Color.clear.frame(height: 24)
             }
+            .scrollIndicators(.hidden)
+            .background(Mono.black)
+            .hideNavBar()
+            .task(id: id) { feed.ensureExplore(id) }
         }
-        .scrollIndicators(.hidden)
-        .background(Mono.black)
-        .hideNavBar()
-        .task(id: id) { feed.ensureExplore(id) }
     }
 }

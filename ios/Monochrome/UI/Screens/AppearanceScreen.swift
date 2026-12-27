@@ -1,4 +1,5 @@
 import MonochromeCore
+import Perception
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -12,73 +13,77 @@ struct AppearanceScreen: View {
     private let columns = [GridItem(.adaptive(minimum: 96), spacing: 12)]
 
     var body: some View {
-        @Bindable var appearance = Appearance.shared
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                title("Theme")
-                LazyVGrid(columns: columns, spacing: 14) {
-                    ForEach(appearance.themes) { t in
-                        ThemeTile(theme: t, selected: appearance.theme == t.id) {
-                            withAnimation(.easeInOut(duration: 0.25)) { appearance.theme = t.id }
-                            refreshAccent()
+        WithPerceptionTracking {
+            @Perception.Bindable var appearance = Appearance.shared
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    title("Theme")
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(appearance.themes) { t in
+                            WithPerceptionTracking {
+                                ThemeTile(theme: t, selected: appearance.theme == t.id) {
+                                    withAnimation(.easeInOut(duration: 0.25)) { appearance.theme = t.id }
+                                    refreshAccent()
+                                }
+                            }
                         }
                     }
-                }
-                .padding(.horizontal, 20)
-                customThemes(appearance)
-                divider()
-                if appearance.theme != "custom" {
-                    title("Colors")
-                    row("Dynamic colors", "Tint the player and pages with colors from the artwork", isOn: Binding(get: { appearance.dynamicColors }, set: { appearance.dynamicColors = $0; refreshAccent() }))
-                    accentPicker(appearance)
+                    .padding(.horizontal, 20)
+                    customThemes(appearance)
                     divider()
-                }
-                if #available(iOS 26, *) {
-                    title("Effects")
-                    row("Liquid Glass", appearance.liquidGlass && !ThemeLook.themeGlass ? "The theme you're using turns this off" : "See-through bars, buttons and menus. Turn off for solid ones.", isOn: $appearance.liquidGlass)
+                    if appearance.theme != "custom" {
+                        title("Colors")
+                        row("Dynamic colors", "Tint the player and pages with colors from the artwork", isOn: Binding(get: { appearance.dynamicColors }, set: { appearance.dynamicColors = $0; refreshAccent() }))
+                        accentPicker(appearance)
+                        divider()
+                    }
+                    if #available(iOS 26, *) {
+                        title("Effects")
+                        row("Liquid Glass", appearance.liquidGlass && !ThemeLook.themeGlass ? "The theme you're using turns this off" : "See-through bars, buttons and menus. Turn off for solid ones.", isOn: $appearance.liquidGlass)
+                        divider()
+                    }
+                    title("Text size")
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Font size").mono(.titleMedium).foregroundStyle(Mono.text)
+                            Spacer()
+                            Text(appearance.fontScale.formatted(.percent.precision(.fractionLength(0)))).mono(.labelLarge).foregroundStyle(Mono.muted).monospacedDigit()
+                        }
+                        HStack(spacing: 12) {
+                            Text("A").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.muted)
+                            Slider(value: $appearance.fontScale, in: Appearance.fontScales, step: 0.05)
+                                .tint(Mono.text)
+                                .accessibilityLabel("Font size")
+                            Text("A").font(.system(size: 22, weight: .semibold)).foregroundStyle(Mono.muted)
+                        }
+                        Text("Songs, albums and playlists will look like this.").mono(.bodyMedium).foregroundStyle(Mono.muted)
+                        if appearance.fontScale != 1 {
+                            Button("Reset to 100%") { appearance.fontScale = 1 }
+                                .font(ThemeLook.fixed(size: 14, weight: .semibold))
+                                .foregroundStyle(Mono.text)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    fontPicker()
                     divider()
-                }
-                title("Text size")
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Font size").mono(.titleMedium).foregroundStyle(Mono.text)
-                        Spacer()
-                        Text(appearance.fontScale.formatted(.percent.precision(.fractionLength(0)))).mono(.labelLarge).foregroundStyle(Mono.muted).monospacedDigit()
+                    if appearance.theme != "custom" {
+                        title("Player")
+                        row("Square album cover", "Show the cover without rounded corners in the full player", isOn: $appearance.squareCover)
                     }
-                    HStack(spacing: 12) {
-                        Text("A").font(.system(size: 13, weight: .semibold)).foregroundStyle(Mono.muted)
-                        Slider(value: $appearance.fontScale, in: Appearance.fontScales, step: 0.05)
-                            .tint(Mono.text)
-                            .accessibilityLabel("Font size")
-                        Text("A").font(.system(size: 22, weight: .semibold)).foregroundStyle(Mono.muted)
-                    }
-                    Text("Songs, albums and playlists will look like this.").mono(.bodyMedium).foregroundStyle(Mono.muted)
-                    if appearance.fontScale != 1 {
-                        Button("Reset to 100%") { appearance.fontScale = 1 }
-                            .font(ThemeLook.fixed(size: 14, weight: .semibold))
-                            .foregroundStyle(Mono.text)
-                    }
+                    Color.clear.frame(height: 24)
                 }
-                .padding(.horizontal, 20)
-                fontPicker()
-                divider()
-                if appearance.theme != "custom" {
-                    title("Player")
-                    row("Square album cover", "Show the cover without rounded corners in the full player", isOn: $appearance.squareCover)
-                }
-                Color.clear.frame(height: 24)
             }
-        }
-        .background(Mono.black)
-        .nativeNav("Appearance")
-        .fileImporter(isPresented: $pickingFont, allowedContentTypes: [.font], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result, !urls.isEmpty else { return }
-            addingFont = true
-            Task {
-                if !(await UserFontStore.shared.add(urls)) {
-                    router.showToast(String(localized: "Couldn't add that font. Choose a TTF or OTF file."))
+            .background(Mono.black)
+            .nativeNav("Appearance")
+            .fileImporter(isPresented: $pickingFont, allowedContentTypes: [.font], allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result, !urls.isEmpty else { return }
+                addingFont = true
+                Task {
+                    if !(await UserFontStore.shared.add(urls)) {
+                        router.showToast(String(localized: "Couldn't add that font. Choose a TTF or OTF file."))
+                    }
+                    addingFont = false
                 }
-                addingFont = false
             }
         }
     }
@@ -94,7 +99,9 @@ struct AppearanceScreen: View {
             if !store.fonts.isEmpty {
                 fontRow(String(localized: "Default"), font: .system(size: 16), selected: store.active == nil) { store.select("") }
                 ForEach(store.fonts, id: \.name) { f in
-                    fontRow(f.name, font: store.font(f, size: 16, weight: 400) ?? .system(size: 16), selected: store.active?.name == f.name, remove: { store.remove(f.name) }) { store.select(f.name) }
+                    WithPerceptionTracking {
+                        fontRow(f.name, font: store.font(f, size: 16, weight: 400) ?? .system(size: 16), selected: store.active?.name == f.name, remove: { store.remove(f.name) }) { store.select(f.name) }
+                    }
                 }
             }
             PillButton(title: String(localized: "Add Font"), icon: "plus") { pickingFont = true }
@@ -170,7 +177,9 @@ struct AppearanceScreen: View {
                         pick("")
                     }
                     ForEach(appearance.accents) { a in
-                        AccentSwatch(color: a.color, selected: appearance.accent == a.id, label: accentName(id: a.id, fallback: a.name)) { pick(a.id) }
+                        WithPerceptionTracking {
+                            AccentSwatch(color: a.color, selected: appearance.accent == a.id, label: accentName(id: a.id, fallback: a.name)) { pick(a.id) }
+                        }
                     }
                     ColorPicker("Custom accent color", selection: Binding(get: { Mono.defaultAccent }, set: { pick($0.hexString) }), supportsOpacity: false)
                         .labelsHidden()
@@ -233,23 +242,25 @@ private struct AccentSwatch: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Circle()
-                .fill(color)
-                .frame(width: 34, height: 34)
-                .overlay {
-                    if slashed {
-                        Rectangle().fill(Mono.black.opacity(0.8)).frame(width: 2, height: 30).rotationEffect(.degrees(45))
+        WithPerceptionTracking {
+            Button(action: action) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 34, height: 34)
+                    .overlay {
+                        if slashed {
+                            Rectangle().fill(Mono.black.opacity(0.8)).frame(width: 2, height: 30).rotationEffect(.degrees(45))
+                        }
                     }
-                }
-                .clipShape(Circle())
-                .overlay(Circle().strokeBorder(Mono.line, lineWidth: 1))
-                .padding(4)
-                .overlay(Circle().strokeBorder(selected ? Mono.text : .clear, lineWidth: 2))
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(Mono.line, lineWidth: 1))
+                    .padding(4)
+                    .overlay(Circle().strokeBorder(selected ? Mono.text : .clear, lineWidth: 2))
+            }
+            .buttonStyle(PressStyle(scale: 0.92))
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
-        .buttonStyle(PressStyle(scale: 0.92))
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -268,33 +279,35 @@ private struct ThemeTile: View {
     let action: () -> Void
 
     var body: some View {
-        let bg = theme.swatch.first ?? .black
-        let fg = theme.swatch.count > 1 ? theme.swatch[1] : .white
-        let hl = theme.swatch.last ?? fg
-        Button(action: action) {
-            VStack(spacing: 8) {
-                ZStack {
-                    if theme.id == "system" {
-                        HStack(spacing: 0) {
-                            Color.black
-                            Color(white: 0.96)
+        WithPerceptionTracking {
+            let bg = theme.swatch.first ?? .black
+            let fg = theme.swatch.count > 1 ? theme.swatch[1] : .white
+            let hl = theme.swatch.last ?? fg
+            Button(action: action) {
+                VStack(spacing: 8) {
+                    ZStack {
+                        if theme.id == "system" {
+                            HStack(spacing: 0) {
+                                Color.black
+                                Color(white: 0.96)
+                            }
+                        } else {
+                            bg
                         }
-                    } else {
-                        bg
+                        HStack(spacing: 6) {
+                            Text("Aa").font(.system(size: 20, weight: .bold)).foregroundStyle(theme.id == "system" ? Color(white: 0.5) : fg)
+                            Circle().fill(hl).frame(width: 10, height: 10)
+                        }
                     }
-                    HStack(spacing: 6) {
-                        Text("Aa").font(.system(size: 20, weight: .bold)).foregroundStyle(theme.id == "system" ? Color(white: 0.5) : fg)
-                        Circle().fill(hl).frame(width: 10, height: 10)
-                    }
+                    .frame(height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? Mono.text : Mono.line, lineWidth: selected ? 2 : 1))
+                    Text(themeName(id: theme.id, fallback: theme.name)).mono(.labelMedium).foregroundStyle(selected ? Mono.text : Mono.muted).lineLimit(1)
                 }
-                .frame(height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? Mono.text : Mono.line, lineWidth: selected ? 2 : 1))
-                Text(themeName(id: theme.id, fallback: theme.name)).mono(.labelMedium).foregroundStyle(selected ? Mono.text : Mono.muted).lineLimit(1)
             }
+            .buttonStyle(PressStyle(scale: 0.96))
+            .accessibilityLabel(themeName(id: theme.id, fallback: theme.name))
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
-        .buttonStyle(PressStyle(scale: 0.96))
-        .accessibilityLabel(themeName(id: theme.id, fallback: theme.name))
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

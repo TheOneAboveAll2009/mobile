@@ -1,7 +1,7 @@
 import AVFoundation
 import MediaToolbox
 import MonochromeCore
-import Observation
+import Perception
 import os
 
 struct DspBand: Sendable {
@@ -218,7 +218,7 @@ final class TapProcessor: @unchecked Sendable {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class AudioEffects {
     static let shared = AudioEffects()
 
@@ -228,7 +228,7 @@ final class AudioEffects {
     private(set) var settings: DspSettings
     private(set) var profiles: [EqProfile]
     private(set) var curves: AutoEqCurves
-    @ObservationIgnored private var commitTask: Task<Void, Never>?
+    @PerceptionIgnored private var commitTask: Task<Void, Never>?
 
     private init() {
         let dir = URL.applicationSupportDirectory.appending(path: "core", directoryHint: .isDirectory)

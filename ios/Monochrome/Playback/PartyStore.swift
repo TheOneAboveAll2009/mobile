@@ -1,21 +1,21 @@
 import Foundation
 import MonochromeCore
-import Observation
+import Perception
 
 @MainActor
-@Observable
+@Perceptible
 final class PartyStore {
     private(set) var state: PartyState?
     private(set) var joining = false
 
-    @ObservationIgnored private let party: Party?
-    @ObservationIgnored private let player: PlayerEngine
-    @ObservationIgnored private let devices: DeviceConnect
-    @ObservationIgnored private let router: Router
-    @ObservationIgnored private var revision: UInt64 = 0
-    @ObservationIgnored private var applying = false
-    @ObservationIgnored private var scheduled = false
-    @ObservationIgnored private var rested = false
+    @PerceptionIgnored private let party: Party?
+    @PerceptionIgnored private let player: PlayerEngine
+    @PerceptionIgnored private let devices: DeviceConnect
+    @PerceptionIgnored private let router: Router
+    @PerceptionIgnored private var revision: UInt64 = 0
+    @PerceptionIgnored private var applying = false
+    @PerceptionIgnored private var scheduled = false
+    @PerceptionIgnored private var rested = false
 
     init(data: MonoData, player: PlayerEngine, devices: DeviceConnect, router: Router) {
         party = (data as? CoreData)?.core.party()

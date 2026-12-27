@@ -31,7 +31,7 @@ struct MonochromeApp: App {
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { a in
                     if let url = a.webpageURL { _ = model.router.openLink(url.absoluteString) }
                 }
-                .onChange(of: phase, initial: true) { _, p in
+                .onChangeCompat(of: phase, initial: true) { _, p in
                     if p == .active { model.data.shared.setActive(active: true); model.account.refreshIfStale(); model.devices.reconnect(); model.party.reconnect(); Updater.shared.checkIfDue() }
                     if p == .background { model.player.saveQueue(); model.data.shared.setActive(active: false) }
                 }

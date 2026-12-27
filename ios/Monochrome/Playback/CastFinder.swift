@@ -1,20 +1,20 @@
 import Foundation
 import MonochromeCore
 import Network
-import Observation
+import Perception
 
 @MainActor
-@Observable
+@Perceptible
 final class CastFinder {
     private(set) var devices: [CastDevice] = []
     private(set) var denied = false
 
-    @ObservationIgnored private var found: [NWEndpoint: CastDevice] = [:]
-    @ObservationIgnored private var seen: Set<NWEndpoint> = []
-    @ObservationIgnored private var resolving: [NWEndpoint: Task<Void, Never>] = [:]
-    @ObservationIgnored private var browser: NWBrowser?
-    @ObservationIgnored private var prune: Task<Void, Never>?
-    @ObservationIgnored private var users = 0
+    @PerceptionIgnored private var found: [NWEndpoint: CastDevice] = [:]
+    @PerceptionIgnored private var seen: Set<NWEndpoint> = []
+    @PerceptionIgnored private var resolving: [NWEndpoint: Task<Void, Never>] = [:]
+    @PerceptionIgnored private var browser: NWBrowser?
+    @PerceptionIgnored private var prune: Task<Void, Never>?
+    @PerceptionIgnored private var users = 0
 
     func start() {
         users += 1

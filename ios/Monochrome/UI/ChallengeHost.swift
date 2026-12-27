@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 import WebKit
 
 struct ChallengeHost: View {
@@ -6,61 +7,63 @@ struct ChallengeHost: View {
     @Environment(PlayerEngine.self) private var player
 
     var body: some View {
-        let state = session.challenge
-        let running = state == .running || state == .interactive
-        let visible = state == .interactive || state == .failed
-        ZStack(alignment: .bottom) {
-            if visible {
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.shield.fill").font(.system(size: 16)).foregroundStyle(Mono.muted)
-                        Text(state == .failed ? "Couldn't verify playback" : "Quick check before playback")
-                            .mono(.titleSmall)
-                            .foregroundStyle(Mono.text)
-                    }
-                    if state == .failed {
-                        Text("The check didn't complete. Try again in a moment.")
-                            .mono(.bodySmall)
-                            .foregroundStyle(Mono.muted)
-                            .multilineTextAlignment(.center)
-                            .padding(.top, 4)
-                        HStack(spacing: 4) {
-                            Spacer()
-                            Button("Dismiss") { session.dismissFailure() }
+        WithPerceptionTracking {
+            let state = session.challenge
+            let running = state == .running || state == .interactive
+            let visible = state == .interactive || state == .failed
+            ZStack(alignment: .bottom) {
+                if visible {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.shield.fill").font(.system(size: 16)).foregroundStyle(Mono.muted)
+                            Text(state == .failed ? "Couldn't verify playback" : "Quick check before playback")
+                                .mono(.titleSmall)
+                                .foregroundStyle(Mono.text)
+                        }
+                        if state == .failed {
+                            Text("The check didn't complete. Try again in a moment.")
+                                .mono(.bodySmall)
                                 .foregroundStyle(Mono.muted)
+                                .multilineTextAlignment(.center)
+                                .padding(.top, 4)
+                            HStack(spacing: 4) {
+                                Spacer()
+                                Button("Dismiss") { session.dismissFailure() }
+                                    .foregroundStyle(Mono.muted)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 40)
+                                Button("Try again") {
+                                    session.retry()
+                                    Task {
+                                        await session.ensure()
+                                        if session.isFresh, !player.playWhenReady { player.toggle() }
+                                    }
+                                }
+                                .foregroundStyle(Mono.text)
                                 .padding(.horizontal, 12)
                                 .frame(height: 40)
-                            Button("Try again") {
-                                session.retry()
-                                Task {
-                                    await session.ensure()
-                                    if session.isFresh, !player.playWhenReady { player.toggle() }
-                                }
                             }
-                            .foregroundStyle(Mono.text)
-                            .padding(.horizontal, 12)
-                            .frame(height: 40)
+                            .font(ThemeLook.fixed(size: 14, weight: .semibold))
+                        } else {
+                            Color.clear.frame(height: 10 + 65)
                         }
-                        .font(ThemeLook.fixed(size: 14, weight: .semibold))
-                    } else {
-                        Color.clear.frame(height: 10 + 65)
                     }
+                    .padding(16)
+                    .frame(maxWidth: .infinity)
+                    .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .padding(.horizontal, 16)
+                    .transition(.opacity.combined(with: .offset(y: 50)))
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity)
-                .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .padding(.horizontal, 16)
-                .transition(.opacity.combined(with: .offset(y: 50)))
+                if running {
+                    ChallengeWebView(url: session.challengeURL) { session.onBridgeMessage($0) }
+                        .frame(width: 300, height: 65)
+                        .padding(.bottom, 16)
+                        .opacity(state == .interactive ? 1 : 0.011)
+                        .allowsHitTesting(state == .interactive)
+                }
             }
-            if running {
-                ChallengeWebView(url: session.challengeURL) { session.onBridgeMessage($0) }
-                    .frame(width: 300, height: 65)
-                    .padding(.bottom, 16)
-                    .opacity(state == .interactive ? 1 : 0.011)
-                    .allowsHitTesting(state == .interactive)
-            }
+            .animation(.spring(ratio: 0.9, stiffness: 400), value: visible)
         }
-        .animation(.spring(ratio: 0.9, stiffness: 400), value: visible)
     }
 }
 

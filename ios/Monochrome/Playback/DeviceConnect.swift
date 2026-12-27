@@ -1,10 +1,10 @@
 import Foundation
 import MonochromeCore
-import Observation
+import Perception
 import UIKit
 
 @MainActor
-@Observable
+@Perceptible
 final class DeviceConnect {
     private(set) var status = DeviceConnect.empty
     private(set) var casting: CastStatus?
@@ -14,17 +14,17 @@ final class DeviceConnect {
     let kind: String
     let finder = CastFinder()
 
-    @ObservationIgnored private var account = DeviceConnect.empty
-    @ObservationIgnored private let cast: Cast?
-    @ObservationIgnored private let library: LibraryStore
-    @ObservationIgnored private var resumeHere = false
-    @ObservationIgnored private var wasPlaying = false
-    @ObservationIgnored private var replaced: String?
-    @ObservationIgnored private let connect: Connect?
-    @ObservationIgnored private let player: PlayerEngine
-    @ObservationIgnored private let router: Router
-    @ObservationIgnored private var applying = false
-    @ObservationIgnored private var heartbeat: Task<Void, Never>?
+    @PerceptionIgnored private var account = DeviceConnect.empty
+    @PerceptionIgnored private let cast: Cast?
+    @PerceptionIgnored private let library: LibraryStore
+    @PerceptionIgnored private var resumeHere = false
+    @PerceptionIgnored private var wasPlaying = false
+    @PerceptionIgnored private var replaced: String?
+    @PerceptionIgnored private let connect: Connect?
+    @PerceptionIgnored private let player: PlayerEngine
+    @PerceptionIgnored private let router: Router
+    @PerceptionIgnored private var applying = false
+    @PerceptionIgnored private var heartbeat: Task<Void, Never>?
 
     private static let empty = ConnectStatus(connected: false, devices: [], active: nil, activeName: nil, remote: nil, remoteAtMs: 0)
     private static let idKey = "connect_device_id"

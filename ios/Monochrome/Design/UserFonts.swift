@@ -1,17 +1,18 @@
 import CoreText
+import Perception
 import Foundation
 import MonochromeCore
 import SwiftUI
 
-@Observable
+@Perceptible
 final class UserFontStore: @unchecked Sendable {
     static let shared = UserFontStore()
     static let maxBytes = 32 * 1024 * 1024
     private static let weightAxis = 0x7767_6874
 
-    @ObservationIgnored private let dir: String
-    @ObservationIgnored private var cache: [String: Font] = [:]
-    @ObservationIgnored private var descriptors: [String: CTFontDescriptor] = [:]
+    @PerceptionIgnored private let dir: String
+    @PerceptionIgnored private var cache: [String: Font] = [:]
+    @PerceptionIgnored private var descriptors: [String: CTFontDescriptor] = [:]
     private(set) var fonts: [UserFont]
     private(set) var selected: String
 

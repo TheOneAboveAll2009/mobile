@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 struct ProfileEditor: View {
     @Environment(AccountStore.self) private var account
@@ -21,27 +22,29 @@ struct ProfileEditor: View {
     @State private var loaded = false
 
     var body: some View {
-        let avatarInvalid = invalidURL(avatar)
-        let bannerInvalid = invalidURL(banner)
-        let websiteInvalid = invalidURL(website)
-        let canSave = !busy && !username.trimmingCharacters(in: .whitespaces).isEmpty && !avatarInvalid && !bannerInvalid && !websiteInvalid
-        EditorScaffold(title: String(localized: "Edit profile"), confirm: busy ? String(localized: "Saving…") : String(localized: "Save"), canSave: canSave) { save() } content: {
-            EditorField(label: String(localized: "Display name"), text: Binding(get: { displayName }, set: { displayName = String($0.prefix(64)) }))
-            EditorField(label: String(localized: "Username"), text: Binding(get: { username }, set: { username = String($0.replacingOccurrences(of: " ", with: "").prefix(32)); usernameError = nil }), keyboard: .asciiCapable, error: usernameError != nil, hint: usernameError ?? (username.isEmpty ? String(localized: "Username cannot be empty") : nil))
-            EditorField(label: String(localized: "Avatar image URL"), text: $avatar, keyboard: .URL, error: avatarInvalid, hint: avatarInvalid ? String(localized: "Use an https:// image link") : nil)
-            EditorField(label: String(localized: "Banner image URL"), text: $banner, keyboard: .URL, error: bannerInvalid, hint: bannerInvalid ? String(localized: "Use an https:// image link") : nil)
-            StatusPicker(status: $status)
-            FavoriteAlbumsPicker(albums: $albums)
-            EditorField(label: String(localized: "About me"), text: Binding(get: { about }, set: { about = String($0.prefix(500)) }), axis: .vertical)
-            EditorField(label: String(localized: "Website"), text: $website, keyboard: .URL, error: websiteInvalid, hint: websiteInvalid ? String(localized: "Use an https:// link") : nil)
-            EditorField(label: String(localized: "Last.fm username"), text: Binding(get: { lastfm }, set: { lastfm = $0.replacingOccurrences(of: " ", with: "") }), keyboard: .URL)
-            Text("Privacy").mono(.labelMedium).foregroundStyle(Mono.muted).padding(.top, 4)
-            PrivacyToggle(title: "Public playlists", subtitle: "Show your public playlists on your profile", isOn: $publicPlaylists)
-            PrivacyToggle(title: "Show Last.fm link & stats", subtitle: "Show your scrobbles and top music on your profile", isOn: $publicLastfm)
-            if let error { Text(error).mono(.bodySmall).foregroundStyle(Mono.error) }
+        WithPerceptionTracking {
+            let avatarInvalid = invalidURL(avatar)
+            let bannerInvalid = invalidURL(banner)
+            let websiteInvalid = invalidURL(website)
+            let canSave = !busy && !username.trimmingCharacters(in: .whitespaces).isEmpty && !avatarInvalid && !bannerInvalid && !websiteInvalid
+            EditorScaffold(title: String(localized: "Edit profile"), confirm: busy ? String(localized: "Saving…") : String(localized: "Save"), canSave: canSave) { save() } content: {
+                EditorField(label: String(localized: "Display name"), text: Binding(get: { displayName }, set: { displayName = String($0.prefix(64)) }))
+                EditorField(label: String(localized: "Username"), text: Binding(get: { username }, set: { username = String($0.replacingOccurrences(of: " ", with: "").prefix(32)); usernameError = nil }), keyboard: .asciiCapable, error: usernameError != nil, hint: usernameError ?? (username.isEmpty ? String(localized: "Username cannot be empty") : nil))
+                EditorField(label: String(localized: "Avatar image URL"), text: $avatar, keyboard: .URL, error: avatarInvalid, hint: avatarInvalid ? String(localized: "Use an https:// image link") : nil)
+                EditorField(label: String(localized: "Banner image URL"), text: $banner, keyboard: .URL, error: bannerInvalid, hint: bannerInvalid ? String(localized: "Use an https:// image link") : nil)
+                StatusPicker(status: $status)
+                FavoriteAlbumsPicker(albums: $albums)
+                EditorField(label: String(localized: "About me"), text: Binding(get: { about }, set: { about = String($0.prefix(500)) }), axis: .vertical)
+                EditorField(label: String(localized: "Website"), text: $website, keyboard: .URL, error: websiteInvalid, hint: websiteInvalid ? String(localized: "Use an https:// link") : nil)
+                EditorField(label: String(localized: "Last.fm username"), text: Binding(get: { lastfm }, set: { lastfm = $0.replacingOccurrences(of: " ", with: "") }), keyboard: .URL)
+                Text("Privacy").mono(.labelMedium).foregroundStyle(Mono.muted).padding(.top, 4)
+                PrivacyToggle(title: "Public playlists", subtitle: "Show your public playlists on your profile", isOn: $publicPlaylists)
+                PrivacyToggle(title: "Show Last.fm link & stats", subtitle: "Show your scrobbles and top music on your profile", isOn: $publicLastfm)
+                if let error { Text(error).mono(.bodySmall).foregroundStyle(Mono.error) }
+            }
+            .interactiveDismissDisabled(busy)
+            .onAppear(perform: load)
         }
-        .interactiveDismissDisabled(busy)
-        .onAppear(perform: load)
     }
 
     private func invalidURL(_ s: String) -> Bool {
@@ -107,14 +110,16 @@ private struct PrivacyToggle: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle(isOn: $isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).mono(.titleSmall).foregroundStyle(Mono.text)
-                Text(subtitle).mono(.bodySmall).foregroundStyle(Mono.muted)
+        WithPerceptionTracking {
+            Toggle(isOn: $isOn) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).mono(.titleSmall).foregroundStyle(Mono.text)
+                    Text(subtitle).mono(.bodySmall).foregroundStyle(Mono.muted)
+                }
             }
+            .toggleStyle(LabeledMonoToggle())
+            .padding(.vertical, 4)
         }
-        .toggleStyle(LabeledMonoToggle())
-        .padding(.vertical, 4)
     }
 }
 
@@ -123,25 +128,27 @@ private struct SearchField: View {
     @Binding var text: String
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold)).foregroundStyle(Mono.faint)
-            TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
-                .accessibilityLabel(placeholder)
-                .font(ThemeLook.fixed(size: 16))
-                .foregroundStyle(Mono.text)
-                .tint(Mono.text)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-            if !text.isEmpty {
-                Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(Mono.faint)
+        WithPerceptionTracking {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold)).foregroundStyle(Mono.faint)
+                TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
+                    .accessibilityLabel(placeholder)
+                    .font(ThemeLook.fixed(size: 16))
+                    .foregroundStyle(Mono.text)
+                    .tint(Mono.text)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                if !text.isEmpty {
+                    Button { text = "" } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(Mono.faint)
+                    }
+                    .accessibilityLabel("Clear search")
                 }
-                .accessibilityLabel("Clear search")
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .glassField(radius: 10)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .glassField(radius: 10)
     }
 }
 
@@ -152,20 +159,22 @@ private struct PickerRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Artwork(url: artwork, radius: 4, pixels: 120).frame(width: 40, height: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).mono(.titleSmall).foregroundStyle(Mono.text).lineLimit(1)
-                    Text(subtitle).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(1)
+        WithPerceptionTracking {
+            Button(action: action) {
+                HStack(spacing: 12) {
+                    Artwork(url: artwork, radius: 4, pixels: 120).frame(width: 40, height: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).mono(.titleSmall).foregroundStyle(Mono.text).lineLimit(1)
+                        Text(subtitle).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
+            .buttonStyle(RowPressStyle())
         }
-        .buttonStyle(RowPressStyle())
     }
 }
 
@@ -173,9 +182,11 @@ private struct SearchResultsBox<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(spacing: 0) { content }
-            .padding(.vertical, 4)
-            .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        WithPerceptionTracking {
+            VStack(spacing: 0) { content }
+                .padding(.vertical, 4)
+                .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
     }
 }
 
@@ -186,39 +197,45 @@ private struct StatusPicker: View {
     @State private var results: SearchResults?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Status (Listening to…)").mono(.labelMedium).foregroundStyle(Mono.muted)
-            SearchField(placeholder: "Search for a song or album…", text: $query)
-            if let results, !query.isEmpty {
-                SearchResultsBox {
-                    ForEach(results.tracks.prefix(3)) { t in
-                        PickerRow(artwork: t.artwork, title: t.title, subtitle: String(localized: "Song · \(t.artistLine)")) { pick(ProfileStatus.json(for: t)) }
-                    }
-                    ForEach(results.albums.prefix(3)) { a in
-                        PickerRow(artwork: a.artwork, title: a.title, subtitle: String(localized: "Album · \(a.artistLine)")) { pick(ProfileStatus.json(for: a)) }
-                    }
-                    if results.tracks.isEmpty && results.albums.isEmpty {
-                        Text("No results").mono(.bodySmall).foregroundStyle(Mono.faint).padding(12)
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Status (Listening to…)").mono(.labelMedium).foregroundStyle(Mono.muted)
+                SearchField(placeholder: "Search for a song or album…", text: $query)
+                if let results, !query.isEmpty {
+                    SearchResultsBox {
+                        ForEach(results.tracks.prefix(3)) { t in
+                            WithPerceptionTracking {
+                                PickerRow(artwork: t.artwork, title: t.title, subtitle: String(localized: "Song · \(t.artistLine)")) { pick(ProfileStatus.json(for: t)) }
+                            }
+                        }
+                        ForEach(results.albums.prefix(3)) { a in
+                            WithPerceptionTracking {
+                                PickerRow(artwork: a.artwork, title: a.title, subtitle: String(localized: "Album · \(a.artistLine)")) { pick(ProfileStatus.json(for: a)) }
+                            }
+                        }
+                        if results.tracks.isEmpty && results.albums.isEmpty {
+                            Text("No results").mono(.bodySmall).foregroundStyle(Mono.faint).padding(12)
+                        }
                     }
                 }
-            }
-            if let s = ProfileStatus.parse(status) {
-                HStack(spacing: 10) {
-                    Artwork(url: s.image, radius: 4, pixels: 96).frame(width: 32, height: 32)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(s.title).mono(.titleSmall).foregroundStyle(Mono.text).lineLimit(1)
-                        if let sub = s.subtitle { Text(sub).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(1) }
+                if let s = ProfileStatus.parse(status) {
+                    HStack(spacing: 10) {
+                        Artwork(url: s.image, radius: 4, pixels: 96).frame(width: 32, height: 32)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(s.title).mono(.titleSmall).foregroundStyle(Mono.text).lineLimit(1)
+                            if let sub = s.subtitle { Text(sub).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(1) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        IconButton(icon: "xmark", size: 13, color: Mono.muted, frame: 32) { status = nil }
+                            .accessibilityLabel("Clear status")
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    IconButton(icon: "xmark", size: 13, color: Mono.muted, frame: 32) { status = nil }
-                        .accessibilityLabel("Clear status")
+                    .padding(8)
+                    .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .padding(8)
-                .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-        }
-        .task(id: query) {
-            if query.trimmingCharacters(in: .whitespaces).isEmpty { results = nil } else if let r = await search(query, account: account) { results = r }
+            .task(id: query) {
+                if query.trimmingCharacters(in: .whitespaces).isEmpty { results = nil } else if let r = await search(query, account: account) { results = r }
+            }
         }
     }
 
@@ -236,52 +253,56 @@ private struct FavoriteAlbumsPicker: View {
     @State private var results: SearchResults?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Favorite albums (max \(FavoriteAlbum.limit))").mono(.labelMedium).foregroundStyle(Mono.muted)
-            ForEach($albums) { $album in
-                VStack(spacing: 8) {
-                    HStack(spacing: 10) {
-                        Artwork(url: album.cover, radius: 4, pixels: 120).frame(width: 40, height: 40)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(album.title).mono(.titleSmall).foregroundStyle(Mono.text).lineLimit(1)
-                            Text(album.artist).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(1)
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Favorite albums (max \(FavoriteAlbum.limit))").mono(.labelMedium).foregroundStyle(Mono.muted)
+                ForEach($albums) { $album in
+                    VStack(spacing: 8) {
+                        HStack(spacing: 10) {
+                            Artwork(url: album.cover, radius: 4, pixels: 120).frame(width: 40, height: 40)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(album.title).mono(.titleSmall).foregroundStyle(Mono.text).lineLimit(1)
+                                Text(album.artist).mono(.bodySmall).foregroundStyle(Mono.muted).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            IconButton(icon: "xmark", size: 13, color: Mono.muted, frame: 32) { albums.removeAll { $0.id == album.id } }
+                                .accessibilityLabel(String(localized: "Remove \(album.title)"))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        IconButton(icon: "xmark", size: 13, color: Mono.muted, frame: 32) { albums.removeAll { $0.id == album.id } }
-                            .accessibilityLabel(String(localized: "Remove \(album.title)"))
+                        TextField("", text: Binding(get: { album.description }, set: { album.description = String($0.prefix(200)) }), prompt: Text("Why is this a favorite?").foregroundStyle(Mono.faint), axis: .vertical)
+                            .accessibilityLabel(String(localized: "Why is \(album.title) a favorite?"))
+                            .font(ThemeLook.fixed(size: 14))
+                            .foregroundStyle(Mono.text)
+                            .tint(Mono.text)
+                            .lineLimit(1...3)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(Mono.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-                    TextField("", text: Binding(get: { album.description }, set: { album.description = String($0.prefix(200)) }), prompt: Text("Why is this a favorite?").foregroundStyle(Mono.faint), axis: .vertical)
-                        .accessibilityLabel(String(localized: "Why is \(album.title) a favorite?"))
-                        .font(ThemeLook.fixed(size: 14))
-                        .foregroundStyle(Mono.text)
-                        .tint(Mono.text)
-                        .lineLimit(1...3)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(Mono.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(8)
+                    .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                .padding(8)
-                .background(Mono.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            if albums.count >= FavoriteAlbum.limit {
-                Text("Max \(FavoriteAlbum.limit) albums reached").mono(.bodySmall).foregroundStyle(Mono.faint)
-            } else {
-                SearchField(placeholder: "Search for an album…", text: $query)
-                if let results, !query.isEmpty {
-                    SearchResultsBox {
-                        let options = results.albums.filter { a in !albums.contains { $0.id == a.id } }.prefix(5)
-                        ForEach(options) { a in
-                            PickerRow(artwork: a.artwork, title: a.title, subtitle: a.artistLine) { add(a) }
-                        }
-                        if options.isEmpty {
-                            Text("No albums found").mono(.bodySmall).foregroundStyle(Mono.faint).padding(12)
+                if albums.count >= FavoriteAlbum.limit {
+                    Text("Max \(FavoriteAlbum.limit) albums reached").mono(.bodySmall).foregroundStyle(Mono.faint)
+                } else {
+                    SearchField(placeholder: "Search for an album…", text: $query)
+                    if let results, !query.isEmpty {
+                        SearchResultsBox {
+                            let options = results.albums.filter { a in !albums.contains { $0.id == a.id } }.prefix(5)
+                            ForEach(options) { a in
+                                WithPerceptionTracking {
+                                    PickerRow(artwork: a.artwork, title: a.title, subtitle: a.artistLine) { add(a) }
+                                }
+                            }
+                            if options.isEmpty {
+                                Text("No albums found").mono(.bodySmall).foregroundStyle(Mono.faint).padding(12)
+                            }
                         }
                     }
                 }
             }
-        }
-        .task(id: query) {
-            if query.trimmingCharacters(in: .whitespaces).isEmpty { results = nil } else if let r = await search(query, account: account) { results = r }
+            .task(id: query) {
+                if query.trimmingCharacters(in: .whitespaces).isEmpty { results = nil } else if let r = await search(query, account: account) { results = r }
+            }
         }
     }
 

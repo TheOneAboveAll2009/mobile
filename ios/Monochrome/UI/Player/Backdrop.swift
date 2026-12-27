@@ -1,4 +1,5 @@
 import MetalKit
+import Perception
 import SwiftUI
 
 struct AnimatedBackdrop: View {
@@ -9,27 +10,29 @@ struct AnimatedBackdrop: View {
     @State private var failed = false
 
     var body: some View {
-        ZStack {
-            LinearGradient(stops: [
-                .init(color: accent.darken(0.45), location: 0),
-                .init(color: accent.darken(0.8), location: 0.6),
-                .init(color: .black, location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-            if !failed {
-                FlowView(cover: cover, playing: playing, failed: $failed)
-                    .opacity(cover == nil ? 0 : 1)
-                    .animation(.easeInOut(duration: 1.1), value: cover == nil)
+        WithPerceptionTracking {
+            ZStack {
+                LinearGradient(stops: [
+                    .init(color: accent.darken(0.45), location: 0),
+                    .init(color: accent.darken(0.8), location: 0.6),
+                    .init(color: .black, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                if !failed {
+                    FlowView(cover: cover, playing: playing, failed: $failed)
+                        .opacity(cover == nil ? 0 : 1)
+                        .animation(.easeInOut(duration: 1.1), value: cover == nil)
+                }
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.3), location: 0),
+                    .init(color: .black.opacity(0.4), location: 0.5),
+                    .init(color: .black.opacity(0.68), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
             }
-            LinearGradient(stops: [
-                .init(color: .black.opacity(0.3), location: 0),
-                .init(color: .black.opacity(0.4), location: 0.5),
-                .init(color: .black.opacity(0.68), location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
-        .task(id: artwork) {
-            guard let artwork, let img = await ImagePipeline.shared.image(artwork, pixels: 64) else { return }
-            cover = img
+            .ignoresSafeArea()
+            .task(id: artwork) {
+                guard let artwork, let img = await ImagePipeline.shared.image(artwork, pixels: 64) else { return }
+                cover = img
+            }
         }
     }
 }

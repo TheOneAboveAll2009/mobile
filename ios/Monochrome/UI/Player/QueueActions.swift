@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 struct QueueActions: View {
     @Environment(PlayerEngine.self) private var player
@@ -7,23 +8,25 @@ struct QueueActions: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip("plus.circle", String(localized: "Add to playlist")) { router.addToPlaylist = player.queueTracks }
-                chip("heart", String(localized: "Like all"), action: likeAll)
-                chip("arrow.down.circle", String(localized: "Download"), action: download)
-                chip("xmark.circle", String(localized: "Clear")) {
-                    withAnimation { player.clearAll() }
-                    router.showToast(String(localized: "Queue cleared"))
+        WithPerceptionTracking {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip("plus.circle", String(localized: "Add to playlist")) { router.addToPlaylist = player.queueTracks }
+                    chip("heart", String(localized: "Like all"), action: likeAll)
+                    chip("arrow.down.circle", String(localized: "Download"), action: download)
+                    chip("xmark.circle", String(localized: "Clear")) {
+                        withAnimation { player.clearAll() }
+                        router.showToast(String(localized: "Queue cleared"))
+                    }
                 }
+                .padding(.horizontal, 24)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
 
     private func chip(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {

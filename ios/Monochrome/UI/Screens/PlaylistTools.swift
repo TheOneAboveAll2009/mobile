@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 struct PlaylistTracks: View {
     let playlist: UserPlaylist
@@ -17,30 +18,34 @@ struct PlaylistTracks: View {
     @State private var refresh = 0
 
     var body: some View {
-        let saved = playlist.tracks
-        let idx = (order ?? Array(saved.indices)).filter { $0 < saved.count }
-        let tracks = idx.map { saved[$0].track }
-        controls(saved.isEmpty)
-        ForEach(Array(idx.enumerated()), id: \.element) { pos, i in
-            if editable {
-                HStack(spacing: 0) {
-                    TrackRow(track: saved[i].track) { player.play(tracks, start: pos, from: playlist.name) }
-                    .environment(\.playlistSlot, editable ? PlaylistSlot(id: playlist.id, index: i) : nil)
-                    AddedBy(playlist: playlist, trackId: saved[i].track.id)
-                    IconButton(icon: "minus.circle", size: 18, color: Mono.muted, frame: 40) { remove(i) }
-                        .accessibilityLabel("Remove from playlist")
-                        .padding(.trailing, 6)
+        WithPerceptionTracking {
+            let saved = playlist.tracks
+            let idx = (order ?? Array(saved.indices)).filter { $0 < saved.count }
+            let tracks = idx.map { saved[$0].track }
+            controls(saved.isEmpty)
+            ForEach(Array(idx.enumerated()), id: \.element) { pos, i in
+                WithPerceptionTracking {
+                    if editable {
+                        HStack(spacing: 0) {
+                            TrackRow(track: saved[i].track) { player.play(tracks, start: pos, from: playlist.name) }
+                            .environment(\.playlistSlot, editable ? PlaylistSlot(id: playlist.id, index: i) : nil)
+                            AddedBy(playlist: playlist, trackId: saved[i].track.id)
+                            IconButton(icon: "minus.circle", size: 18, color: Mono.muted, frame: 40) { remove(i) }
+                                .accessibilityLabel("Remove from playlist")
+                                .padding(.trailing, 6)
+                        }
+                    } else {
+                        TrackRow(track: saved[i].track) { player.play(tracks, start: pos, from: playlist.name) }
+                            .environment(\.playlistSlot, editable ? PlaylistSlot(id: playlist.id, index: i) : nil)
+                    }
                 }
-            } else {
-                TrackRow(track: saved[i].track) { player.play(tracks, start: pos, from: playlist.name) }
-                    .environment(\.playlistSlot, editable ? PlaylistSlot(id: playlist.id, index: i) : nil)
             }
-        }
-        if idx.isEmpty && !saved.isEmpty {
-            Text("No matching songs").mono(.bodyMedium).foregroundStyle(Mono.muted).frame(maxWidth: .infinity).padding(.vertical, 32)
-        }
-        if editable && !saved.isEmpty {
-            suggestionsSection
+            if idx.isEmpty && !saved.isEmpty {
+                Text("No matching songs").mono(.bodyMedium).foregroundStyle(Mono.muted).frame(maxWidth: .infinity).padding(.vertical, 32)
+            }
+            if editable && !saved.isEmpty {
+                suggestionsSection
+            }
         }
     }
 
@@ -93,12 +98,12 @@ struct PlaylistTracks: View {
             sort = model.data.playlistIO?.sort(playlist.id) ?? .custom
             recompute()
         }
-        .onChange(of: sort) { _, s in
+        .onChangeCompat(of: sort) { _, s in
             model.data.playlistIO?.setSort(playlist.id, s)
             recompute()
         }
-        .onChange(of: query) { recompute() }
-        .onChange(of: playlist.tracks) { recompute() }
+        .onChangeCompat(of: query) { recompute() }
+        .onChangeCompat(of: playlist.tracks) { recompute() }
     }
 
     private var suggestionsSection: some View {
@@ -129,11 +134,13 @@ struct PlaylistTracks: View {
                 .padding(.vertical, 24)
             }
             ForEach(Array(suggestions.enumerated()), id: \.element.id) { i, t in
-                HStack(spacing: 0) {
-                    TrackRow(track: t) { player.play(suggestions, start: i, from: playlist.name) }
-                    IconButton(icon: "plus.circle", size: 20, color: Mono.muted, frame: 40) { add(t) }
-                        .accessibilityLabel("Add to this playlist")
-                        .padding(.trailing, 6)
+                WithPerceptionTracking {
+                    HStack(spacing: 0) {
+                        TrackRow(track: t) { player.play(suggestions, start: i, from: playlist.name) }
+                        IconButton(icon: "plus.circle", size: 20, color: Mono.muted, frame: 40) { add(t) }
+                            .accessibilityLabel("Add to this playlist")
+                            .padding(.trailing, 6)
+                    }
                 }
             }
         }
@@ -177,19 +184,23 @@ struct PlaylistExportButton: View {
     @State private var busy = false
 
     var body: some View {
-        Menu {
-            Button { export(json: false) } label: { Label("Export as CSV", systemImage: "tablecells") }
-            Button { export(json: true) } label: { Label("Export as JSON", systemImage: "curlybraces") }
-        } label: {
-            Image(systemName: "square.and.arrow.down.on.square")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Mono.muted)
-                .frame(width: 38, height: 38)
-        }
-        .disabled(busy)
-        .accessibilityLabel("Export playlist")
-        .sheet(item: Binding(get: { file.map(ExportedFile.init) }, set: { file = $0?.url })) { f in
-            ShareSheet(items: [f.url]).presentationDetents([.medium, .large])
+        WithPerceptionTracking {
+            Menu {
+                Button { export(json: false) } label: { Label("Export as CSV", systemImage: "tablecells") }
+                Button { export(json: true) } label: { Label("Export as JSON", systemImage: "curlybraces") }
+            } label: {
+                Image(systemName: "square.and.arrow.down.on.square")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Mono.muted)
+                    .frame(width: 38, height: 38)
+            }
+            .disabled(busy)
+            .accessibilityLabel("Export playlist")
+            .sheet(item: Binding(get: { file.map(ExportedFile.init) }, set: { file = $0?.url })) { f in
+                WithPerceptionTracking {
+                    ShareSheet(items: [f.url]).presentationDetents([.medium, .large])
+                }
+            }
         }
     }
 

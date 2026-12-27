@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 import MonochromeCore
 
 struct MonoColors: Sendable {
@@ -57,14 +58,14 @@ struct AccentChoice: Identifiable, Sendable {
     }
 }
 
-@Observable
+@Perceptible
 final class Appearance: @unchecked Sendable {
     static let shared = Appearance()
     static let fontScales: ClosedRange<Double> = 0.85...1.3
 
-    @ObservationIgnored private let defaults = UserDefaults.standard
-    @ObservationIgnored let themes = themeOptions().map(ThemeChoice.init)
-    @ObservationIgnored let accents = accentOptions().map(AccentChoice.init)
+    @PerceptionIgnored private let defaults = UserDefaults.standard
+    @PerceptionIgnored let themes = themeOptions().map(ThemeChoice.init)
+    @PerceptionIgnored let accents = accentOptions().map(AccentChoice.init)
 
     var theme: String {
         didSet { defaults.set(theme, forKey: "appearance.theme"); resolve() }
@@ -127,12 +128,14 @@ private struct AppearanceModifier: ViewModifier {
     @Environment(\.colorScheme) private var system
 
     func body(content: Content) -> some View {
-        let a = Appearance.shared
-        content
-            .preferredColorScheme(a.scheme)
-            .tint(Mono.text)
-            .onAppear { a.systemDark = system != .light }
-            .onChange(of: system) { _, s in a.systemDark = s != .light }
+        WithPerceptionTracking {
+            let a = Appearance.shared
+            content
+                .preferredColorScheme(a.scheme)
+                .tint(Mono.text)
+                .onAppear { a.systemDark = system != .light }
+                .onChangeCompat(of: system) { _, s in a.systemDark = s != .light }
+        }
     }
 }
 

@@ -7,7 +7,7 @@ export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/h" CXXFLAGS="${CXXFLAGS:-} -
 PKG="$CORE/apple"
 BUILD="$CORE/target/apple"
 cd "$CORE"
-export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-17.0}"
+export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-16.0}"
 for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
   cargo build --release -p mono_core --target "$t"
 done

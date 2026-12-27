@@ -1,6 +1,6 @@
 import Foundation
 import Network
-import Observation
+import Perception
 import UIKit
 
 enum CollectionDownload: Equatable {
@@ -11,15 +11,15 @@ enum CollectionDownload: Equatable {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class DownloadStore {
     private(set) var content = DownloadsContent()
     private(set) var progress: [String: Double] = [:]
     private(set) var reachable = true
     private var index: [String: DownloadEntry] = [:]
-    @ObservationIgnored private let data: MonoData
-    @ObservationIgnored private let monitor = NWPathMonitor()
-    @ObservationIgnored private var background: UIBackgroundTaskIdentifier = .invalid
+    @PerceptionIgnored private let data: MonoData
+    @PerceptionIgnored private let monitor = NWPathMonitor()
+    @PerceptionIgnored private var background: UIBackgroundTaskIdentifier = .invalid
 
     init(data: MonoData) {
         self.data = data

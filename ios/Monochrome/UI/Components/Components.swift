@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 struct PressStyle: ButtonStyle {
     var scale: CGFloat = 0.96
@@ -21,24 +22,26 @@ struct IconButton: View {
     let action: () -> Void
 
     var body: some View {
-        if glass, ThemeLook.glass, #available(iOS 26, *) {
-            Button(action: action) {
-                Image(systemName: icon)
-                    .font(.system(size: size * 0.9, weight: .semibold))
-                    .foregroundStyle(color)
-                    .frame(width: frame - 4, height: frame - 4)
-                    .glassEffect(.regular, in: .circle)
-                    .frame(width: frame, height: frame)
+        WithPerceptionTracking {
+            if glass, ThemeLook.glass, #available(iOS 26, *) {
+                Button(action: action) {
+                    Image(systemName: icon)
+                        .font(.system(size: size * 0.9, weight: .semibold))
+                        .foregroundStyle(color)
+                        .frame(width: frame - 4, height: frame - 4)
+                        .glassEffect(.regular, in: .circle)
+                        .frame(width: frame, height: frame)
+                }
+                .buttonStyle(PressStyle(scale: 0.88))
+            } else {
+                Button(action: action) {
+                    Image(systemName: icon)
+                        .font(.system(size: size, weight: .medium))
+                        .foregroundStyle(color)
+                        .frame(width: frame, height: frame)
+                }
+                .buttonStyle(PressStyle(scale: 0.88))
             }
-            .buttonStyle(PressStyle(scale: 0.88))
-        } else {
-            Button(action: action) {
-                Image(systemName: icon)
-                    .font(.system(size: size, weight: .medium))
-                    .foregroundStyle(color)
-                    .frame(width: frame, height: frame)
-            }
-            .buttonStyle(PressStyle(scale: 0.88))
         }
     }
 }
@@ -49,30 +52,34 @@ struct SectionHeader: View {
     var onAction: (() -> Void)?
 
     var body: some View {
-        HStack {
-            Text(title).mono(.titleLarge).foregroundStyle(Mono.text)
-            Spacer()
-            if let action, let onAction {
-                Button(action, action: onAction)
-                    .mono(.labelLarge)
-                    .foregroundStyle(Mono.muted)
+        WithPerceptionTracking {
+            HStack {
+                Text(title).mono(.titleLarge).foregroundStyle(Mono.text)
+                Spacer()
+                if let action, let onAction {
+                    Button(action, action: onAction)
+                        .mono(.labelLarge)
+                        .foregroundStyle(Mono.muted)
+                }
             }
+            .padding(.leading, 20)
+            .padding(.trailing, 12)
+            .padding(.top, ThemeLook.space(28))
+            .padding(.bottom, ThemeLook.space(12))
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 12)
-        .padding(.top, ThemeLook.space(28))
-        .padding(.bottom, ThemeLook.space(12))
     }
 }
 
 struct ExplicitBadge: View {
     var body: some View {
-        Text("E")
-            .font(ThemeLook.fixed(size: 9, weight: .bold))
-            .foregroundStyle(Mono.black)
-            .frame(width: 15, height: 15)
-            .background(Mono.muted.opacity(0.85), in: RoundedRectangle(cornerRadius: 3))
-            .padding(.trailing, 6)
+        WithPerceptionTracking {
+            Text("E")
+                .font(ThemeLook.fixed(size: 9, weight: .bold))
+                .foregroundStyle(Mono.black)
+                .frame(width: 15, height: 15)
+                .background(Mono.muted.opacity(0.85), in: RoundedRectangle(cornerRadius: 3))
+                .padding(.trailing, 6)
+        }
     }
 }
 
@@ -82,31 +89,39 @@ struct EqualizerBars: View {
     var size: CGFloat = 16
 
     var body: some View {
-        TimelineView(.animation(paused: !playing)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: size * 2 / 16) {
-                ForEach(0..<3, id: \.self) { i in
-                    let durations = [0.42, 0.30, 0.52]
-                    let phase = (t / durations[i] + Double(i) * 0.37).truncatingRemainder(dividingBy: 2)
-                    let tri = phase < 1 ? phase : 2 - phase
-                    let start = 0.25 + Double(i) * 0.15
-                    let h = playing ? start + (1 - start) * tri : 0.3 + Double(i) * 0.1
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(color)
-                        .frame(width: size * 4 / 16, height: size * h)
+        WithPerceptionTracking {
+            TimelineView(.animation(paused: !playing)) { ctx in
+                WithPerceptionTracking {
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    HStack(alignment: .bottom, spacing: size * 2 / 16) {
+                        ForEach(0..<3, id: \.self) { i in
+                            WithPerceptionTracking {
+                                let durations = [0.42, 0.30, 0.52]
+                                let phase = (t / durations[i] + Double(i) * 0.37).truncatingRemainder(dividingBy: 2)
+                                let tri = phase < 1 ? phase : 2 - phase
+                                let start = 0.25 + Double(i) * 0.15
+                                let h = playing ? start + (1 - start) * tri : 0.3 + Double(i) * 0.1
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(color)
+                                    .frame(width: size * 4 / 16, height: size * h)
+                            }
+                        }
+                    }
+                    .frame(width: size, height: size, alignment: .bottom)
                 }
             }
-            .frame(width: size, height: size, alignment: .bottom)
         }
     }
 }
 
 struct LoadingState: View {
     var body: some View {
-        ProgressView()
-            .controlSize(.large)
-            .tint(Mono.muted)
-            .frame(maxWidth: .infinity, minHeight: 200)
+        WithPerceptionTracking {
+            ProgressView()
+                .controlSize(.large)
+                .tint(Mono.muted)
+                .frame(maxWidth: .infinity, minHeight: 200)
+        }
     }
 }
 
@@ -118,19 +133,21 @@ struct MessageState: View {
     var onAction: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: 0) {
-            Image(systemName: icon).font(.system(size: 40)).foregroundStyle(Mono.faint)
-            Text(title).mono(.titleMedium).foregroundStyle(Mono.text).multilineTextAlignment(.center).padding(.top, 16)
-            if let message {
-                Text(message).mono(.bodyMedium).foregroundStyle(Mono.muted).multilineTextAlignment(.center).padding(.top, 6)
+        WithPerceptionTracking {
+            VStack(spacing: 0) {
+                Image(systemName: icon).font(.system(size: 40)).foregroundStyle(Mono.faint)
+                Text(title).mono(.titleMedium).foregroundStyle(Mono.text).multilineTextAlignment(.center).padding(.top, 16)
+                if let message {
+                    Text(message).mono(.bodyMedium).foregroundStyle(Mono.muted).multilineTextAlignment(.center).padding(.top, 6)
+                }
+                if let action, let onAction {
+                    PillButton(title: action, filled: true, action: onAction).padding(.top, 20)
+                }
             }
-            if let action, let onAction {
-                PillButton(title: action, filled: true, action: onAction).padding(.top, 20)
-            }
+            .padding(.horizontal, 40)
+            .padding(.vertical, 48)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 40)
-        .padding(.vertical, 48)
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -141,17 +158,19 @@ struct PillButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
-                Text(title).mono(.labelLarge)
+        WithPerceptionTracking {
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    if let icon { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
+                    Text(title).mono(.labelLarge)
+                }
+                .foregroundStyle(filled ? Mono.onText : Mono.text)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 9)
+                .glassChip(selected: filled)
             }
-            .foregroundStyle(filled ? Mono.onText : Mono.text)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 9)
-            .glassChip(selected: filled)
+            .buttonStyle(PressStyle())
         }
-        .buttonStyle(PressStyle())
     }
 }
 
@@ -179,10 +198,12 @@ struct Skeleton: View {
     @State private var on = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(Mono.raised)
-            .opacity(on ? 0.55 : 1)
-            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { on = true } }
+        WithPerceptionTracking {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Mono.raised)
+                .opacity(on ? 0.55 : 1)
+                .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { on = true } }
+        }
     }
 }
 
@@ -195,28 +216,30 @@ struct MediaCard: View {
     @Environment(\.gridCard) private var gridCard
 
     var body: some View {
-        let width = gridCard ? self.width : (self.width * ThemeLook.cardScale).rounded()
-        VStack(alignment: circle ? .center : .leading, spacing: 0) {
-            Artwork(url: artwork, radius: 6, circle: circle, pixels: Int(width * 3))
-                .frame(width: width, height: width)
-            Text(title)
-                .mono(.titleSmall)
-                .foregroundStyle(Mono.text)
-                .lineLimit(circle ? 1 : 2)
-                .multilineTextAlignment(circle ? .center : .leading)
-                .frame(maxWidth: .infinity, alignment: circle ? .center : .leading)
-                .padding(.top, ThemeLook.space(10))
-            if let subtitle {
-                Text(subtitle)
-                    .mono(.bodySmall)
-                    .foregroundStyle(Mono.muted)
-                    .lineLimit(1)
+        WithPerceptionTracking {
+            let width = gridCard ? self.width : (self.width * ThemeLook.cardScale).rounded()
+            VStack(alignment: circle ? .center : .leading, spacing: 0) {
+                Artwork(url: artwork, radius: 6, circle: circle, pixels: Int(width * 3))
+                    .frame(width: width, height: width)
+                Text(title)
+                    .mono(.titleSmall)
+                    .foregroundStyle(Mono.text)
+                    .lineLimit(circle ? 1 : 2)
+                    .multilineTextAlignment(circle ? .center : .leading)
                     .frame(maxWidth: .infinity, alignment: circle ? .center : .leading)
-                    .padding(.top, 2)
+                    .padding(.top, ThemeLook.space(10))
+                if let subtitle {
+                    Text(subtitle)
+                        .mono(.bodySmall)
+                        .foregroundStyle(Mono.muted)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: circle ? .center : .leading)
+                        .padding(.top, 2)
+                }
             }
+            .frame(width: width)
+            .contentShape(Rectangle())
         }
-        .frame(width: width)
-        .contentShape(Rectangle())
     }
 }
 
@@ -227,10 +250,12 @@ struct AlbumCard: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        Button { router.open(.album(album.id)) } label: {
-            MediaCard(artwork: album.cover, title: album.title, subtitle: subtitle, width: width)
+        WithPerceptionTracking {
+            Button { router.open(.album(album.id)) } label: {
+                MediaCard(artwork: album.cover, title: album.title, subtitle: subtitle, width: width)
+            }
+            .buttonStyle(PressStyle())
         }
-        .buttonStyle(PressStyle())
     }
 
     private var subtitle: String {
@@ -246,10 +271,12 @@ struct ArtistCard: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        Button { router.open(.artist(artist.id)) } label: {
-            MediaCard(artwork: artist.avatar, title: artist.name, subtitle: String(localized: "Artist"), circle: true, width: width)
+        WithPerceptionTracking {
+            Button { router.open(.artist(artist.id)) } label: {
+                MediaCard(artwork: artist.avatar, title: artist.name, subtitle: String(localized: "Artist"), circle: true, width: width)
+            }
+            .buttonStyle(PressStyle())
         }
-        .buttonStyle(PressStyle())
     }
 }
 
@@ -257,11 +284,13 @@ struct HScroller<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: ThemeLook.space(14)) { content }
-                .padding(.horizontal, 20)
+        WithPerceptionTracking {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: ThemeLook.space(14)) { content }
+                    .padding(.horizontal, 20)
+            }
+            .unclippedScroll()
         }
-        .scrollClipDisabled()
     }
 }
 
@@ -269,24 +298,28 @@ struct Toast: View {
     let text: String
 
     var body: some View {
-        Text(text)
-            .mono(.labelLarge)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .modifier(ToastChrome())
+        WithPerceptionTracking {
+            Text(text)
+                .mono(.labelLarge)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .modifier(ToastChrome())
+        }
     }
 }
 
 private struct ToastChrome: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26, *), ThemeLook.glass {
-            content.foregroundStyle(Mono.text).glassEffect(.regular, in: .capsule)
-        } else {
-            content
-                .foregroundStyle(Mono.onText)
-                .background(Mono.text, in: RoundedRectangle(cornerRadius: ThemeLook.radius(10), style: .continuous))
-                .themedShadow(color: .black.opacity(0.3), radius: 10, y: 4)
+        WithPerceptionTracking {
+            if #available(iOS 26, *), ThemeLook.glass {
+                content.foregroundStyle(Mono.text).glassEffect(.regular, in: .capsule)
+            } else {
+                content
+                    .foregroundStyle(Mono.onText)
+                    .background(Mono.text, in: RoundedRectangle(cornerRadius: ThemeLook.radius(10), style: .continuous))
+                    .themedShadow(color: .black.opacity(0.3), radius: 10, y: 4)
+            }
         }
     }
 }
@@ -306,44 +339,48 @@ struct DetailScaffold<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        GeometryReader { outer in
-            let top = outer.safeAreaInsets.top
-            let limit = threshold
-            ScrollView {
-                content
-                    .environment(\.topInset, top)
-                    .onGeometryChange(for: Bool.self) { -$0.frame(in: .named("detail")).minY / limit >= 0.85 } action: { collapsed = $0 }
-            }
-            .coordinateSpace(name: "detail")
-            .ignoresSafeArea(edges: .top)
-            .overlay(alignment: .top) {
-                let barAlpha = collapsed ? 1.0 : 0.0
-                HStack(spacing: 8) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "chevron.backward")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(collapsed ? Mono.text : .white)
-                            .frame(width: 36, height: 36)
-                            .glassCircle(fallback: Color.black.opacity(0.35 * (1 - barAlpha)))
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+        WithPerceptionTracking {
+            GeometryReader { outer in
+                WithPerceptionTracking {
+                    let top = outer.safeAreaInsets.top
+                    let limit = threshold
+                    ScrollView {
+                        content
+                            .environment(\.topInset, top)
+                            .onGeometryChange(for: Bool.self) { -$0.frame(in: .named("detail")).minY / limit >= 0.85 } action: { collapsed = $0 }
                     }
-                    .buttonStyle(PressStyle(scale: 0.9))
-                    Text(title)
-                        .mono(.titleMedium)
-                        .foregroundStyle(Mono.text)
-                        .lineLimit(1)
-                        .opacity(barAlpha)
-                    Spacer()
+                    .coordinateSpace(name: "detail")
+                    .ignoresSafeArea(edges: .top)
+                    .overlay(alignment: .top) {
+                        let barAlpha = collapsed ? 1.0 : 0.0
+                        HStack(spacing: 8) {
+                            Button { dismiss() } label: {
+                                Image(systemName: "chevron.backward")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(collapsed ? Mono.text : .white)
+                                    .frame(width: 36, height: 36)
+                                    .glassCircle(fallback: Color.black.opacity(0.35 * (1 - barAlpha)))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressStyle(scale: 0.9))
+                            Text(title)
+                                .mono(.titleMedium)
+                                .foregroundStyle(Mono.text)
+                                .lineLimit(1)
+                                .opacity(barAlpha)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 56)
+                        .background((Appearance.shared.colors.light ? Mono.raised : tint.darken(0.72)).opacity(barAlpha).ignoresSafeArea(edges: .top))
+                        .animation(.easeOut(duration: 0.2), value: collapsed)
+                    }
                 }
-                .padding(.horizontal, 8)
-                .frame(height: 56)
-                .background((Appearance.shared.colors.light ? Mono.raised : tint.darken(0.72)).opacity(barAlpha).ignoresSafeArea(edges: .top))
-                .animation(.easeOut(duration: 0.2), value: collapsed)
             }
+            .background(Mono.black)
+            .hideNavBar()
         }
-        .background(Mono.black)
-        .hideNavBar()
     }
 }
 
@@ -359,14 +396,16 @@ struct PlayCircle: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle().fill(color)
-                PlayPauseIcon(playing: playing, color: color.contrasting, size: size * 0.5)
+        WithPerceptionTracking {
+            Button(action: action) {
+                ZStack {
+                    Circle().fill(color)
+                    PlayPauseIcon(playing: playing, color: color.contrasting, size: size * 0.5)
+                }
+                .frame(width: size, height: size)
+                .themeGlow(color)
             }
-            .frame(width: size, height: size)
-            .themeGlow(color)
+            .buttonStyle(PressStyle(scale: 0.9))
         }
-        .buttonStyle(PressStyle(scale: 0.9))
     }
 }

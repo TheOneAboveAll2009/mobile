@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Perception
 import UIKit
 
 struct AppRelease: Equatable, Sendable {
@@ -75,7 +75,7 @@ private final class Transfer: @unchecked Sendable {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class Updater {
     enum State: Equatable {
         case idle, checking, upToDate, failed

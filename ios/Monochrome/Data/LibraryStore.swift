@@ -1,15 +1,15 @@
 import Foundation
 import struct MonochromeCore.SmartRules
-import Observation
+import Perception
 
 @MainActor
-@Observable
+@Perceptible
 final class LibraryStore {
     private(set) var state = LibrarySnapshot()
     private(set) var apiRoot: String?
     private let data: MonoData
-    @ObservationIgnored private var libraryRevision: UInt64 = 0
-    @ObservationIgnored private var playlistsRevision: UInt64 = 0
+    @PerceptionIgnored private var libraryRevision: UInt64 = 0
+    @PerceptionIgnored private var playlistsRevision: UInt64 = 0
 
     init(data: MonoData) {
         self.data = data

@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 private enum SearchFilter: String, CaseIterable {
     case all = "All", songs = "Songs", albums = "Albums", artists = "Artists", playlists = "Playlists"
@@ -33,73 +34,77 @@ struct SearchScreen: View {
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        WithPerceptionTracking {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Search").mono(.headlineLarge).foregroundStyle(Mono.text)
-                    .padding(.leading, 4)
-                    .padding(.bottom, 14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { focused = false }
-                field
-                if !trimmed.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(SearchFilter.allCases, id: \.self) { f in
-                                Chip(text: f.title, selected: filter == f) { filter = f }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Search").mono(.headlineLarge).foregroundStyle(Mono.text)
+                        .padding(.leading, 4)
+                        .padding(.bottom, 14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { focused = false }
+                    field
+                    if !trimmed.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(SearchFilter.allCases, id: \.self) { f in
+                                    WithPerceptionTracking {
+                                        Chip(text: f.title, selected: filter == f) { filter = f }
+                                    }
+                                }
                             }
                         }
+                        .padding(.top, 12)
+                        .unclippedScroll()
                     }
-                    .padding(.top, 12)
-                    .scrollClipDisabled()
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { focused = false })
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .simultaneousGesture(TapGesture().onEnded { focused = false })
-        }
-        .background(Mono.black)
-        .hideNavBar()
-        .task(id: "\(trimmed)|\(attempt)") {
-            let q = trimmed
-            guard !q.isEmpty else {
-                state = .idle
-                return
-            }
-            guard SearchLink(q) == nil else { return }
-            try? await Task.sleep(for: .milliseconds(320))
-            guard !Task.isCancelled else { return }
-            if case .ready = state {} else { state = .loading }
-            do {
-                if let pages = model.pages {
-                    let (r, p) = try await pages.searchFull(q)
-                    guard !Task.isCancelled else { return }
-                    playlists = p
-                    state = .ready(r)
-                } else {
-                    let r = try await model.data.search(q)
-                    guard !Task.isCancelled else { return }
-                    playlists = []
-                    state = .ready(r)
+            .background(Mono.black)
+            .hideNavBar()
+            .task(id: "\(trimmed)|\(attempt)") {
+                let q = trimmed
+                guard !q.isEmpty else {
+                    state = .idle
+                    return
                 }
-            } catch {
+                guard SearchLink(q) == nil else { return }
+                try? await Task.sleep(for: .milliseconds(320))
                 guard !Task.isCancelled else { return }
-                state = .failed(String(localized: "Search is unavailable right now"))
+                if case .ready = state {} else { state = .loading }
+                do {
+                    if let pages = model.pages {
+                        let (r, p) = try await pages.searchFull(q)
+                        guard !Task.isCancelled else { return }
+                        playlists = p
+                        state = .ready(r)
+                    } else {
+                        let r = try await model.data.search(q)
+                        guard !Task.isCancelled else { return }
+                        playlists = []
+                        state = .ready(r)
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    state = .failed(String(localized: "Search is unavailable right now"))
+                }
             }
-        }
-        .onChange(of: query) { _, q in
-            guard let link = SearchLink(q.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
-            query = ""
-            focused = false
-            open(link)
-        }
-        .onChange(of: router.searchFocusToken) { _, _ in focused = true }
-        .onChange(of: query) { old, q in if q.count > old.count + 1, router.openLink(q) { query = "" } }
-        .onChange(of: router.tab) { _, t in
-            if t == .search { if query.isEmpty { focused = true } } else { focused = false }
+            .onChangeCompat(of: query) { _, q in
+                guard let link = SearchLink(q.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+                query = ""
+                focused = false
+                open(link)
+            }
+            .onChangeCompat(of: router.searchFocusToken) { _, _ in focused = true }
+            .onChangeCompat(of: query) { old, q in if q.count > old.count + 1, router.openLink(q) { query = "" } }
+            .onChangeCompat(of: router.tab) { _, t in
+                if t == .search { if query.isEmpty { focused = true } } else { focused = false }
+            }
         }
     }
 
@@ -175,39 +180,43 @@ private struct RecentSearches: View {
     @Environment(LibraryStore.self) private var library
 
     var body: some View {
-        let searches = library.state.searches
-        if searches.isEmpty {
-            MessageState(icon: "magnifyingglass", title: String(localized: "Find your music"), message: String(localized: "Search millions of songs in lossless quality."))
-                .frame(maxHeight: .infinity)
-        } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text("Recent searches").mono(.titleMedium).foregroundStyle(Mono.text)
-                        Spacer()
-                        Button("Clear") { withAnimation { library.clearSearches() } }
-                            .font(ThemeLook.fixed(size: 14, weight: .semibold))
-                            .foregroundStyle(Mono.muted)
-                            .frame(height: 40)
-                            .padding(.horizontal, 12)
-                    }
-                    .padding(.leading, 20)
-                    .padding(.trailing, 8)
-                    .padding(.top, 16)
-                    ForEach(searches, id: \.self) { s in
-                        HStack(spacing: 16) {
-                            Image(systemName: "clock.arrow.circlepath").font(.system(size: 17)).foregroundStyle(Mono.faint)
-                            Text(s).mono(.bodyLarge).foregroundStyle(Mono.text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                            IconButton(icon: "xmark", size: 14, color: Mono.faint, frame: 44) { withAnimation { library.removeSearch(s) } }
+        WithPerceptionTracking {
+            let searches = library.state.searches
+            if searches.isEmpty {
+                MessageState(icon: "magnifyingglass", title: String(localized: "Find your music"), message: String(localized: "Search millions of songs in lossless quality."))
+                    .frame(maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        HStack {
+                            Text("Recent searches").mono(.titleMedium).foregroundStyle(Mono.text)
+                            Spacer()
+                            Button("Clear") { withAnimation { library.clearSearches() } }
+                                .font(ThemeLook.fixed(size: 14, weight: .semibold))
+                                .foregroundStyle(Mono.muted)
+                                .frame(height: 40)
+                                .padding(.horizontal, 12)
                         }
                         .padding(.leading, 20)
-                        .padding(.trailing, 4)
-                        .contentShape(Rectangle())
-                        .onTapGesture { pick(s) }
+                        .padding(.trailing, 8)
+                        .padding(.top, 16)
+                        ForEach(searches, id: \.self) { s in
+                            WithPerceptionTracking {
+                                HStack(spacing: 16) {
+                                    Image(systemName: "clock.arrow.circlepath").font(.system(size: 17)).foregroundStyle(Mono.faint)
+                                    Text(s).mono(.bodyLarge).foregroundStyle(Mono.text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                    IconButton(icon: "xmark", size: 14, color: Mono.faint, frame: 44) { withAnimation { library.removeSearch(s) } }
+                                }
+                                .padding(.leading, 20)
+                                .padding(.trailing, 4)
+                                .contentShape(Rectangle())
+                                .onTapGesture { pick(s) }
+                            }
+                        }
                     }
                 }
+                .scrollDismissesKeyboard(.immediately)
             }
-            .scrollDismissesKeyboard(.immediately)
         }
     }
 }
@@ -228,74 +237,88 @@ private struct SearchResultsList: View {
     @State private var loadingMore = false
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                switch filter {
-                case .all:
-                    if let top = results.top { TopResultCard(top: top, commit: commit) }
-                    if !results.tracks.isEmpty {
-                        SectionHeader(title: String(localized: "Songs"))
-                        ForEach(Array(results.tracks.prefix(5).enumerated()), id: \.element.id) { i, t in
-                            TrackRow(track: t) { commit(); player.play(results.tracks, start: i, from: String(localized: "Search")) }
+        WithPerceptionTracking {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    switch filter {
+                    case .all:
+                        if let top = results.top { TopResultCard(top: top, commit: commit) }
+                        if !results.tracks.isEmpty {
+                            SectionHeader(title: String(localized: "Songs"))
+                            ForEach(Array(results.tracks.prefix(5).enumerated()), id: \.element.id) { i, t in
+                                WithPerceptionTracking {
+                                    TrackRow(track: t) { commit(); player.play(results.tracks, start: i, from: String(localized: "Search")) }
+                                }
+                            }
                         }
-                    }
-                    if !results.artists.isEmpty {
-                        SectionHeader(title: String(localized: "Artists"))
-                        HScroller {
-                            ForEach(results.artists) { a in ArtistCard(artist: a, width: 110).simultaneousGesture(TapGesture().onEnded(commit)) }
+                        if !results.artists.isEmpty {
+                            SectionHeader(title: String(localized: "Artists"))
+                            HScroller {
+                                ForEach(results.artists) { a in WithPerceptionTracking { ArtistCard(artist: a, width: 110).simultaneousGesture(TapGesture().onEnded(commit)) } }
+                            }
                         }
-                    }
-                    if !results.albums.isEmpty {
-                        SectionHeader(title: String(localized: "Albums"))
-                        HScroller {
-                            ForEach(results.albums) { a in AlbumCard(album: a).simultaneousGesture(TapGesture().onEnded(commit)) }
+                        if !results.albums.isEmpty {
+                            SectionHeader(title: String(localized: "Albums"))
+                            HScroller {
+                                ForEach(results.albums) { a in WithPerceptionTracking { AlbumCard(album: a).simultaneousGesture(TapGesture().onEnded(commit)) } }
+                            }
                         }
-                    }
-                    if !playlists.isEmpty {
-                        SectionHeader(title: String(localized: "Playlists"))
-                        HScroller {
-                            ForEach(playlists) { p in
-                                Button { openPlaylist() } label: { MediaCard(artwork: p.artwork, title: p.title, subtitle: playlistLine(p)) }
-                                    .buttonStyle(PressStyle())
+                        if !playlists.isEmpty {
+                            SectionHeader(title: String(localized: "Playlists"))
+                            HScroller {
+                                ForEach(playlists) { p in
+                                    WithPerceptionTracking {
+                                        Button { openPlaylist() } label: { MediaCard(artwork: p.artwork, title: p.title, subtitle: playlistLine(p)) }
+                                            .buttonStyle(PressStyle())
+                                    }
+                                }
+                            }
+                        }
+                    case .songs:
+                        let list = tracks ?? results.tracks
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
+                            WithPerceptionTracking {
+                                TrackRow(track: t) { commit(); player.play(list, start: i, from: String(localized: "Search")) }
+                            }
+                        }
+                        more(.songs, count: list.count)
+                    case .albums:
+                        ForEach(albums ?? results.albums) { a in
+                            WithPerceptionTracking {
+                                ListRow(artwork: a.cover, title: a.title, subtitle: [a.typeLabel, a.artistLine, a.year].compactMap { $0 }.joined(separator: " · "), explicit: a.explicit) {
+                                    commit(); router.open(.album(a.id))
+                                }
+                            }
+                        }
+                        more(.albums, count: (albums ?? results.albums).count)
+                    case .artists:
+                        ForEach(artists ?? results.artists) { a in
+                            WithPerceptionTracking {
+                                ListRow(artwork: a.avatar, title: a.name, subtitle: String(localized: "Artist"), circle: true) { commit(); router.open(.artist(a.id)) }
+                            }
+                        }
+                        more(.artists, count: (artists ?? results.artists).count)
+                    case .playlists:
+                        if playlists.isEmpty {
+                            Text("No playlists found.").mono(.bodyMedium).foregroundStyle(Mono.muted).padding(20)
+                        }
+                        ForEach(playlists) { p in
+                            WithPerceptionTracking {
+                                ListRow(artwork: p.artwork, title: p.title, subtitle: playlistLine(p)) { openPlaylist() }
                             }
                         }
                     }
-                case .songs:
-                    let list = tracks ?? results.tracks
-                    ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
-                        TrackRow(track: t) { commit(); player.play(list, start: i, from: String(localized: "Search")) }
-                    }
-                    more(.songs, count: list.count)
-                case .albums:
-                    ForEach(albums ?? results.albums) { a in
-                        ListRow(artwork: a.cover, title: a.title, subtitle: [a.typeLabel, a.artistLine, a.year].compactMap { $0 }.joined(separator: " · "), explicit: a.explicit) {
-                            commit(); router.open(.album(a.id))
-                        }
-                    }
-                    more(.albums, count: (albums ?? results.albums).count)
-                case .artists:
-                    ForEach(artists ?? results.artists) { a in
-                        ListRow(artwork: a.avatar, title: a.name, subtitle: String(localized: "Artist"), circle: true) { commit(); router.open(.artist(a.id)) }
-                    }
-                    more(.artists, count: (artists ?? results.artists).count)
-                case .playlists:
-                    if playlists.isEmpty {
-                        Text("No playlists found.").mono(.bodyMedium).foregroundStyle(Mono.muted).padding(20)
-                    }
-                    ForEach(playlists) { p in
-                        ListRow(artwork: p.artwork, title: p.title, subtitle: playlistLine(p)) { openPlaylist() }
-                    }
+                    Color.clear.frame(height: 16)
                 }
-                Color.clear.frame(height: 16)
+                .padding(.top, 4)
             }
-            .padding(.top, 4)
-        }
-        .scrollDismissesKeyboard(.immediately)
-        .onChange(of: query) {
-            tracks = nil
-            albums = nil
-            artists = nil
-            exhausted = []
+            .scrollDismissesKeyboard(.immediately)
+            .onChangeCompat(of: query) {
+                tracks = nil
+                albums = nil
+                artists = nil
+                exhausted = []
+            }
         }
     }
 
@@ -382,23 +405,25 @@ struct ListRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Artwork(url: artwork, radius: 4, circle: circle, pixels: 160).frame(width: 56, height: 56)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).mono(.titleMedium).foregroundStyle(Mono.text).lineLimit(1)
-                    HStack(spacing: 6) {
-                        if explicit { ExplicitBadge() }
-                        Text(subtitle).mono(.bodyMedium).foregroundStyle(Mono.muted).lineLimit(1)
+        WithPerceptionTracking {
+            Button(action: action) {
+                HStack(spacing: 14) {
+                    Artwork(url: artwork, radius: 4, circle: circle, pixels: 160).frame(width: 56, height: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).mono(.titleMedium).foregroundStyle(Mono.text).lineLimit(1)
+                        HStack(spacing: 6) {
+                            if explicit { ExplicitBadge() }
+                            Text(subtitle).mono(.bodyMedium).foregroundStyle(Mono.muted).lineLimit(1)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
+            .buttonStyle(PressStyle(scale: 0.98))
         }
-        .buttonStyle(PressStyle(scale: 0.98))
     }
 }
 
@@ -409,41 +434,43 @@ private struct TopResultCard: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        let (art, title, sub, circle, isTrack): (String?, String, String, Bool, Bool) = switch top {
-        case let .artist(a): (a.avatar, a.name, String(localized: "Artist"), true, false)
-        case let .album(a): (a.cover, a.title, [a.typeLabel, a.artistLine].joined(separator: " · "), false, false)
-        case let .track(t): (t.cover, t.title, [String(localized: "Song"), t.artistLine].joined(separator: " · "), false, true)
-        }
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Top result").mono(.titleLarge).foregroundStyle(Mono.text).padding(.leading, 4).padding(.bottom, 12)
-            Button {
-                commit()
-                switch top {
-                case let .artist(a): router.open(.artist(a.id))
-                case let .album(a): router.open(.album(a.id))
-                case let .track(t): player.play([t], from: String(localized: "Search"))
-                }
-            } label: {
-                HStack(spacing: 16) {
-                    Artwork(url: art, radius: 6, circle: circle, pixels: 320).frame(width: 88, height: 88)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title).mono(.headlineSmall).foregroundStyle(Mono.text).lineLimit(2).multilineTextAlignment(.leading)
-                        Text(sub).mono(.bodyMedium).foregroundStyle(Mono.muted).lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: isTrack ? "play.fill" : "arrow.up.right")
-                        .flipsForRightToLeftLayoutDirection(!isTrack)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Mono.onText)
-                        .frame(width: 44, height: 44)
-                        .background(Mono.text, in: Circle())
-                }
-                .padding(16)
-                .background(Mono.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        WithPerceptionTracking {
+            let (art, title, sub, circle, isTrack): (String?, String, String, Bool, Bool) = switch top {
+            case let .artist(a): (a.avatar, a.name, String(localized: "Artist"), true, false)
+            case let .album(a): (a.cover, a.title, [a.typeLabel, a.artistLine].joined(separator: " · "), false, false)
+            case let .track(t): (t.cover, t.title, [String(localized: "Song"), t.artistLine].joined(separator: " · "), false, true)
             }
-            .buttonStyle(PressStyle(scale: 0.98))
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Top result").mono(.titleLarge).foregroundStyle(Mono.text).padding(.leading, 4).padding(.bottom, 12)
+                Button {
+                    commit()
+                    switch top {
+                    case let .artist(a): router.open(.artist(a.id))
+                    case let .album(a): router.open(.album(a.id))
+                    case let .track(t): player.play([t], from: String(localized: "Search"))
+                    }
+                } label: {
+                    HStack(spacing: 16) {
+                        Artwork(url: art, radius: 6, circle: circle, pixels: 320).frame(width: 88, height: 88)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title).mono(.headlineSmall).foregroundStyle(Mono.text).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(sub).mono(.bodyMedium).foregroundStyle(Mono.muted).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: isTrack ? "play.fill" : "arrow.up.right")
+                            .flipsForRightToLeftLayoutDirection(!isTrack)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Mono.onText)
+                            .frame(width: 44, height: 44)
+                            .background(Mono.text, in: Circle())
+                    }
+                    .padding(16)
+                    .background(Mono.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(PressStyle(scale: 0.98))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 20)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 20)
     }
 }

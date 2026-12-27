@@ -1,4 +1,5 @@
 import AuthenticationServices
+import Perception
 import MonochromeCore
 import SwiftUI
 
@@ -23,15 +24,17 @@ private struct ScrobbleTitle: View {
     let title: String
 
     var body: some View {
-        Text(title)
-            .textCase(.uppercase)
-            .mono(.labelSmall)
-            .tracking(0.8)
-            .foregroundStyle(Mono.muted)
-            .padding(.horizontal, 20)
-            .padding(.top, 24)
-            .padding(.bottom, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        WithPerceptionTracking {
+            Text(title)
+                .textCase(.uppercase)
+                .mono(.labelSmall)
+                .tracking(0.8)
+                .foregroundStyle(Mono.muted)
+                .padding(.horizontal, 20)
+                .padding(.top, 24)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
@@ -42,21 +45,23 @@ private struct ScrobbleRow<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        let content = HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).mono(.titleMedium).foregroundStyle(Mono.text)
-                Text(subtitle).mono(.bodyMedium).foregroundStyle(Mono.muted).fixedSize(horizontal: false, vertical: true)
+        WithPerceptionTracking {
+            let content = HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).mono(.titleMedium).foregroundStyle(Mono.text)
+                    Text(subtitle).mono(.bodyMedium).foregroundStyle(Mono.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                trailing
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            trailing
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
-        if let action {
-            Button(action: action) { content }.buttonStyle(RowPressStyle())
-        } else {
-            content
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+            if let action {
+                Button(action: action) { content }.buttonStyle(RowPressStyle())
+            } else {
+                content
+            }
         }
     }
 }
@@ -68,8 +73,10 @@ private struct ScrobbleToggle: View {
     let set: (Bool) -> Void
 
     var body: some View {
-        ScrobbleRow(title: title, subtitle: subtitle, action: { set(!on) }) {
-            Toggle("", isOn: Binding(get: { on }, set: set)).labelsHidden().toggleStyle(MonoToggleStyle())
+        WithPerceptionTracking {
+            ScrobbleRow(title: title, subtitle: subtitle, action: { set(!on) }) {
+                Toggle("", isOn: Binding(get: { on }, set: set)).labelsHidden().toggleStyle(MonoToggleStyle())
+            }
         }
     }
 }
@@ -80,10 +87,12 @@ private struct RowButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(title, action: action)
-            .font(ThemeLook.fixed(size: 14, weight: .semibold))
-            .foregroundStyle(danger ? Mono.error : Mono.text)
-            .padding(8)
+        WithPerceptionTracking {
+            Button(title, action: action)
+                .font(ThemeLook.fixed(size: 14, weight: .semibold))
+                .foregroundStyle(danger ? Mono.error : Mono.text)
+                .padding(8)
+        }
     }
 }
 
@@ -97,82 +106,88 @@ struct ScrobblingScreen: View {
     @State private var threshold: Double = 75
 
     var body: some View {
-        let s = hook.state
-        ScrollView {
-            VStack(spacing: 0) {
-                ScrobbleTitle(title: String(localized: "General"))
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("Scrobble threshold").mono(.titleMedium).foregroundStyle(Mono.text)
-                        Spacer()
-                        Text((threshold / 100).formatted(.percent.precision(.fractionLength(0)))).mono(.titleSmall).foregroundStyle(Mono.muted).monospacedDigit()
+        WithPerceptionTracking {
+            let s = hook.state
+            ScrollView {
+                VStack(spacing: 0) {
+                    ScrobbleTitle(title: String(localized: "General"))
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Scrobble threshold").mono(.titleMedium).foregroundStyle(Mono.text)
+                            Spacer()
+                            Text((threshold / 100).formatted(.percent.precision(.fractionLength(0)))).mono(.titleSmall).foregroundStyle(Mono.muted).monospacedDigit()
+                        }
+                        Text("How much of a track to play before scrobbling, up to 4 minutes").mono(.bodyMedium).foregroundStyle(Mono.muted)
+                        Slider(value: $threshold, in: 10...100, step: 5) { editing in
+                            if !editing { set { hook.core.setThreshold(percent: UInt32(threshold)) } }
+                        }
+                        .tint(Mono.text)
                     }
-                    Text("How much of a track to play before scrobbling, up to 4 minutes").mono(.bodyMedium).foregroundStyle(Mono.muted)
-                    Slider(value: $threshold, in: 10...100, step: 5) { editing in
-                        if !editing { set { hook.core.setThreshold(percent: UInt32(threshold)) } }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    if s.queued > 0 {
+                        ScrobbleRow(title: String(localized: "Waiting to send"), subtitle: String(localized: "\(Int(s.queued)) items will be sent when you're online")) {
+                            RowButton(title: "Retry") { hook.core.flush() }
+                        }
                     }
-                    .tint(Mono.text)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                if s.queued > 0 {
-                    ScrobbleRow(title: String(localized: "Waiting to send"), subtitle: String(localized: "\(Int(s.queued)) items will be sent when you're online")) {
-                        RowButton(title: "Retry") { hook.core.flush() }
+                    ForEach([ScrobbleService.sonosphere, .lastFm, .libreFm], id: \.self) { service in
+                        WithPerceptionTracking {
+                            divider
+                            ScrobbleTitle(title: service.label)
+                            serviceSection(service, s)
+                        }
                     }
-                }
-                ForEach([ScrobbleService.sonosphere, .lastFm, .libreFm], id: \.self) { service in
                     divider
-                    ScrobbleTitle(title: service.label)
-                    serviceSection(service, s)
+                    ScrobbleTitle(title: "ListenBrainz")
+                    if let a = account(.listenBrainz, s) {
+                        ScrobbleRow(title: String(localized: "User token"), subtitle: a.connected ? (a.username.map { String(localized: "Connected as \($0)") } ?? String(localized: "Token saved")) : String(localized: "Found on your ListenBrainz profile page"), action: { sheet = .listenBrainz }) {
+                            chevron
+                        }
+                        if a.connected {
+                            ScrobbleToggle(title: String(localized: "ListenBrainz scrobbling"), subtitle: String(localized: "Submit listens to ListenBrainz"), on: a.enabled) { v in set { hook.core.setEnabled(service: .listenBrainz, enabled: v) } }
+                            ScrobbleToggle(title: String(localized: "Love on like"), subtitle: String(localized: "Love tracks on ListenBrainz when you like them"), on: a.loveOnLike) { v in set { hook.core.setLoveOnLike(service: .listenBrainz, love: v) } }
+                            ScrobbleRow(title: String(localized: "Disconnect"), subtitle: String(localized: "Remove your ListenBrainz token from this device"), action: { disconnecting = .listenBrainz }) { EmptyView() }
+                        }
+                    }
+                    divider
+                    ScrobbleTitle(title: "Maloja")
+                    if let a = account(.maloja, s) {
+                        ScrobbleRow(title: String(localized: "Server"), subtitle: a.connected ? s.malojaUrl.replacingOccurrences(of: "https://", with: "") : String(localized: "Submit listens to a self-hosted Maloja server"), action: { sheet = .maloja }) {
+                            chevron
+                        }
+                        if a.connected {
+                            ScrobbleToggle(title: String(localized: "Maloja scrobbling"), subtitle: String(localized: "Submit listens to your Maloja server"), on: a.enabled) { v in set { hook.core.setEnabled(service: .maloja, enabled: v) } }
+                            ScrobbleRow(title: String(localized: "Disconnect"), subtitle: String(localized: "Remove your Maloja API key from this device"), action: { disconnecting = .maloja }) { EmptyView() }
+                        }
+                    }
+                    Color.clear.frame(height: 24)
                 }
-                divider
-                ScrobbleTitle(title: "ListenBrainz")
-                if let a = account(.listenBrainz, s) {
-                    ScrobbleRow(title: String(localized: "User token"), subtitle: a.connected ? (a.username.map { String(localized: "Connected as \($0)") } ?? String(localized: "Token saved")) : String(localized: "Found on your ListenBrainz profile page"), action: { sheet = .listenBrainz }) {
-                        chevron
-                    }
-                    if a.connected {
-                        ScrobbleToggle(title: String(localized: "ListenBrainz scrobbling"), subtitle: String(localized: "Submit listens to ListenBrainz"), on: a.enabled) { v in set { hook.core.setEnabled(service: .listenBrainz, enabled: v) } }
-                        ScrobbleToggle(title: String(localized: "Love on like"), subtitle: String(localized: "Love tracks on ListenBrainz when you like them"), on: a.loveOnLike) { v in set { hook.core.setLoveOnLike(service: .listenBrainz, love: v) } }
-                        ScrobbleRow(title: String(localized: "Disconnect"), subtitle: String(localized: "Remove your ListenBrainz token from this device"), action: { disconnecting = .listenBrainz }) { EmptyView() }
+            }
+            .background(Mono.black)
+            .nativeNav("Scrobbling")
+            .onAppear {
+                hook.refresh()
+                threshold = Double(hook.state.threshold)
+                hook.core.flush()
+            }
+            .sheet(item: $sheet) { which in
+                WithPerceptionTracking {
+                    switch which {
+                    case .lastfmLogin: LastFmLoginSheet { connected($0, .lastFm) }
+                    case .lastfmKeys: LastFmKeysSheet(state: s) { hook.refresh() }
+                    case .listenBrainz: ListenBrainzSheet(state: s) { hook.refresh() }
+                    case .maloja: MalojaSheet(state: s) { hook.refresh() }
                     }
                 }
-                divider
-                ScrobbleTitle(title: "Maloja")
-                if let a = account(.maloja, s) {
-                    ScrobbleRow(title: String(localized: "Server"), subtitle: a.connected ? s.malojaUrl.replacingOccurrences(of: "https://", with: "") : String(localized: "Submit listens to a self-hosted Maloja server"), action: { sheet = .maloja }) {
-                        chevron
-                    }
-                    if a.connected {
-                        ScrobbleToggle(title: String(localized: "Maloja scrobbling"), subtitle: String(localized: "Submit listens to your Maloja server"), on: a.enabled) { v in set { hook.core.setEnabled(service: .maloja, enabled: v) } }
-                        ScrobbleRow(title: String(localized: "Disconnect"), subtitle: String(localized: "Remove your Maloja API key from this device"), action: { disconnecting = .maloja }) { EmptyView() }
-                    }
+            }
+            .alert(disconnecting.map { String(localized: "Disconnect from \($0.label)?") } ?? "", isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } })) {
+                Button("Cancel", role: .cancel) {}
+                Button("Disconnect", role: .destructive) {
+                    if let d = disconnecting { set { hook.core.disconnect(service: d) } }
                 }
-                Color.clear.frame(height: 24)
+            } message: {
+                Text("Unsent scrobbles for this service will be discarded.")
             }
-        }
-        .background(Mono.black)
-        .nativeNav("Scrobbling")
-        .onAppear {
-            hook.refresh()
-            threshold = Double(hook.state.threshold)
-            hook.core.flush()
-        }
-        .sheet(item: $sheet) { which in
-            switch which {
-            case .lastfmLogin: LastFmLoginSheet { connected($0, .lastFm) }
-            case .lastfmKeys: LastFmKeysSheet(state: s) { hook.refresh() }
-            case .listenBrainz: ListenBrainzSheet(state: s) { hook.refresh() }
-            case .maloja: MalojaSheet(state: s) { hook.refresh() }
-            }
-        }
-        .alert(disconnecting.map { String(localized: "Disconnect from \($0.label)?") } ?? "", isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } })) {
-            Button("Cancel", role: .cancel) {}
-            Button("Disconnect", role: .destructive) {
-                if let d = disconnecting { set { hook.core.disconnect(service: d) } }
-            }
-        } message: {
-            Text("Unsent scrobbles for this service will be discarded.")
         }
     }
 
@@ -266,26 +281,28 @@ private struct ScrobbleField: View {
     var hint: LocalizedStringKey?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label).mono(.labelMedium).foregroundStyle(Mono.muted)
-            Group {
-                if secure {
-                    SecureField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
-                } else {
-                    TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label).mono(.labelMedium).foregroundStyle(Mono.muted)
+                Group {
+                    if secure {
+                        SecureField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
+                    } else {
+                        TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Mono.faint))
+                    }
                 }
-            }
-            .accessibilityLabel(label)
-            .font(ThemeLook.fixed(size: 16))
-            .foregroundStyle(Mono.text)
-            .tint(Mono.text)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .glassField(radius: 10)
-            if let hint {
-                Text(hint).mono(.bodySmall).foregroundStyle(Mono.faint)
+                .accessibilityLabel(label)
+                .font(ThemeLook.fixed(size: 16))
+                .foregroundStyle(Mono.text)
+                .tint(Mono.text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .glassField(radius: 10)
+                if let hint {
+                    Text(hint).mono(.bodySmall).foregroundStyle(Mono.faint)
+                }
             }
         }
     }
@@ -295,7 +312,9 @@ private struct SheetError: View {
     let error: String?
 
     var body: some View {
-        if let error { Text(error).mono(.bodySmall).foregroundStyle(Mono.error) }
+        WithPerceptionTracking {
+            if let error { Text(error).mono(.bodySmall).foregroundStyle(Mono.error) }
+        }
     }
 }
 
@@ -308,14 +327,16 @@ private struct LastFmLoginSheet: View {
     @State private var error: String?
 
     var body: some View {
-        let canSave = !busy && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
-        EditorScaffold(title: "Last.fm", confirm: busy ? String(localized: "Signing in…") : String(localized: "Login"), canSave: canSave) { save() } content: {
-            Text("Enter your Last.fm credentials. Your password is sent only to Last.fm.").mono(.bodyMedium).foregroundStyle(Mono.muted)
-            ScrobbleField(label: "Username", placeholder: String(localized: "Username"), text: $username).textContentType(.username)
-            ScrobbleField(label: "Password", placeholder: String(localized: "Password"), text: $password, secure: true).textContentType(.password)
-            SheetError(error: error)
+        WithPerceptionTracking {
+            let canSave = !busy && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
+            EditorScaffold(title: "Last.fm", confirm: busy ? String(localized: "Signing in…") : String(localized: "Login"), canSave: canSave) { save() } content: {
+                Text("Enter your Last.fm credentials. Your password is sent only to Last.fm.").mono(.bodyMedium).foregroundStyle(Mono.muted)
+                ScrobbleField(label: "Username", placeholder: String(localized: "Username"), text: $username).textContentType(.username)
+                ScrobbleField(label: "Password", placeholder: String(localized: "Password"), text: $password, secure: true).textContentType(.password)
+                SheetError(error: error)
+            }
+            .interactiveDismissDisabled(busy)
         }
-        .interactiveDismissDisabled(busy)
     }
 
     private func save() {
@@ -344,23 +365,25 @@ private struct LastFmKeysSheet: View {
     @State private var secret = ""
 
     var body: some View {
-        EditorScaffold(title: String(localized: "Custom API credentials"), confirm: String(localized: "Save"), canSave: !custom || (!key.isEmpty && !secret.isEmpty)) { save() } content: {
-            Toggle(isOn: $custom) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Use custom API credentials").mono(.titleMedium).foregroundStyle(Mono.text)
-                    Text("Use your own Last.fm API key and secret").mono(.bodyMedium).foregroundStyle(Mono.muted)
+        WithPerceptionTracking {
+            EditorScaffold(title: String(localized: "Custom API credentials"), confirm: String(localized: "Save"), canSave: !custom || (!key.isEmpty && !secret.isEmpty)) { save() } content: {
+                Toggle(isOn: $custom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Use custom API credentials").mono(.titleMedium).foregroundStyle(Mono.text)
+                        Text("Use your own Last.fm API key and secret").mono(.bodyMedium).foregroundStyle(Mono.muted)
+                    }
+                }
+                .toggleStyle(MonoToggleStyle())
+                if custom {
+                    ScrobbleField(label: "API key", placeholder: String(localized: "API key"), text: $key)
+                    ScrobbleField(label: "API secret", placeholder: String(localized: "API secret"), text: $secret, secure: true, hint: "Reconnect after saving")
                 }
             }
-            .toggleStyle(MonoToggleStyle())
-            if custom {
-                ScrobbleField(label: "API key", placeholder: String(localized: "API key"), text: $key)
-                ScrobbleField(label: "API secret", placeholder: String(localized: "API secret"), text: $secret, secure: true, hint: "Reconnect after saving")
+            .onAppear {
+                custom = state.lastfmCustom
+                key = state.lastfmApiKey
+                secret = state.lastfmApiSecret
             }
-        }
-        .onAppear {
-            custom = state.lastfmCustom
-            key = state.lastfmApiKey
-            secret = state.lastfmApiSecret
         }
     }
 
@@ -381,17 +404,19 @@ private struct ListenBrainzSheet: View {
     @State private var error: String?
 
     var body: some View {
-        EditorScaffold(title: "ListenBrainz", confirm: busy ? String(localized: "Checking…") : String(localized: "Save"), canSave: !busy) { save() } content: {
-            Text("Submit listens to ListenBrainz. Leave the token empty to disconnect.").mono(.bodyMedium).foregroundStyle(Mono.muted)
-            ScrobbleField(label: "User token", placeholder: String(localized: "Enter token"), text: $token, secure: true, hint: "Found on your ListenBrainz profile page")
-            ScrobbleField(label: "Custom API URL", placeholder: "https://api.listenbrainz.org", text: $url, hint: "Optional; leave empty for the official server")
-                .keyboardType(.URL)
-            SheetError(error: error)
-        }
-        .interactiveDismissDisabled(busy)
-        .onAppear {
-            token = state.listenbrainzToken
-            url = state.listenbrainzUrl
+        WithPerceptionTracking {
+            EditorScaffold(title: "ListenBrainz", confirm: busy ? String(localized: "Checking…") : String(localized: "Save"), canSave: !busy) { save() } content: {
+                Text("Submit listens to ListenBrainz. Leave the token empty to disconnect.").mono(.bodyMedium).foregroundStyle(Mono.muted)
+                ScrobbleField(label: "User token", placeholder: String(localized: "Enter token"), text: $token, secure: true, hint: "Found on your ListenBrainz profile page")
+                ScrobbleField(label: "Custom API URL", placeholder: "https://api.listenbrainz.org", text: $url, hint: "Optional; leave empty for the official server")
+                    .keyboardType(.URL)
+                SheetError(error: error)
+            }
+            .interactiveDismissDisabled(busy)
+            .onAppear {
+                token = state.listenbrainzToken
+                url = state.listenbrainzUrl
+            }
         }
     }
 
@@ -420,15 +445,17 @@ private struct MalojaSheet: View {
     @State private var key = ""
 
     var body: some View {
-        EditorScaffold(title: "Maloja", confirm: String(localized: "Save"), canSave: true) { save() } content: {
-            Text("Submit listens to a self-hosted Maloja server.").mono(.bodyMedium).foregroundStyle(Mono.muted)
-            ScrobbleField(label: "Server URL", placeholder: "https://maloja.example.com", text: $url, hint: "Your Maloja instance URL")
-                .keyboardType(.URL)
-            ScrobbleField(label: "API key", placeholder: String(localized: "Enter API key"), text: $key, secure: true, hint: "Found in your Maloja settings")
-        }
-        .onAppear {
-            url = state.malojaUrl
-            key = state.malojaKey
+        WithPerceptionTracking {
+            EditorScaffold(title: "Maloja", confirm: String(localized: "Save"), canSave: true) { save() } content: {
+                Text("Submit listens to a self-hosted Maloja server.").mono(.bodyMedium).foregroundStyle(Mono.muted)
+                ScrobbleField(label: "Server URL", placeholder: "https://maloja.example.com", text: $url, hint: "Your Maloja instance URL")
+                    .keyboardType(.URL)
+                ScrobbleField(label: "API key", placeholder: String(localized: "Enter API key"), text: $key, secure: true, hint: "Found in your Maloja settings")
+            }
+            .onAppear {
+                url = state.malojaUrl
+                key = state.malojaKey
+            }
         }
     }
 

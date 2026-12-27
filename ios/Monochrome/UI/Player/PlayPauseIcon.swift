@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 struct PlayPauseShape: Shape {
     var t: Double
@@ -34,10 +35,12 @@ struct PlayPauseIcon: View {
     var size: CGFloat = 38
 
     var body: some View {
-        let shape = PlayPauseShape(t: playing ? 1 : 0)
-        shape.fill(color)
-            .overlay(shape.stroke(color, style: StrokeStyle(lineWidth: size * 0.07, lineJoin: .round)))
-            .frame(width: size, height: size)
-            .animation(.spring(ratio: 0.72, stiffness: 380), value: playing)
+        WithPerceptionTracking {
+            let shape = PlayPauseShape(t: playing ? 1 : 0)
+            shape.fill(color)
+                .overlay(shape.stroke(color, style: StrokeStyle(lineWidth: size * 0.07, lineJoin: .round)))
+                .frame(width: size, height: size)
+                .animation(.spring(ratio: 0.72, stiffness: 380), value: playing)
+        }
     }
 }

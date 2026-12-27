@@ -1,6 +1,6 @@
 import AVFoundation
 import Foundation
-import Observation
+import Perception
 import QuartzCore
 
 enum ReplayGainMode: String, CaseIterable, Sendable {
@@ -10,7 +10,7 @@ enum ReplayGainMode: String, CaseIterable, Sendable {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class PlaybackSettings {
     static let crossfadeOptions = [1, 2, 3, 4, 5, 6, 8, 10, 12]
     static let speedRange = 0.25...4.0
@@ -22,7 +22,7 @@ final class PlaybackSettings {
     var gapless: Bool { didSet { save(gapless, "gapless") } }
     var replayGain: ReplayGainMode { didSet { save(replayGain.rawValue, "replayGain") } }
     var preamp: Double { didSet { save(preamp, "preamp") } }
-    @ObservationIgnored var changed: (() -> Void)?
+    @PerceptionIgnored var changed: (() -> Void)?
 
     init() {
         let d = UserDefaults.standard
@@ -51,17 +51,17 @@ final class PlaybackSettings {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class SleepTimer {
     static let presets: [(Int, String)] = [(15, String(localized: "\(15) min")), (30, String(localized: "\(30) min")), (45, String(localized: "\(45) min")), (60, String(localized: "\(1) hours")), (90, String(localized: "1.5 hours")), (120, String(localized: "\(2) hours"))]
 
     private(set) var endsAt: Date?
     private(set) var atTrackEnd = false
     private(set) var remaining = 0
-    @ObservationIgnored private(set) var fade: Double = 1
-    @ObservationIgnored var changed: (() -> Void)?
-    @ObservationIgnored var expired: (() -> Void)?
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @PerceptionIgnored private(set) var fade: Double = 1
+    @PerceptionIgnored var changed: (() -> Void)?
+    @PerceptionIgnored var expired: (() -> Void)?
+    @PerceptionIgnored private var task: Task<Void, Never>?
 
     var active: Bool { endsAt != nil || atTrackEnd }
 

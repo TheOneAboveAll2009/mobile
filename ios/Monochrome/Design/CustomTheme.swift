@@ -1,20 +1,21 @@
 import CoreText
+import Perception
 import Foundation
 import MonochromeCore
 import SwiftUI
 
-@Observable
+@Perceptible
 final class CustomThemeStore: @unchecked Sendable {
     static let shared = CustomThemeStore()
     static let maxSaved = 50
     static let fontWeights: [UInt32] = [400, 500, 700]
 
-    @ObservationIgnored private let defaults = UserDefaults.standard
-    @ObservationIgnored let presets: [ThemeSpec] = themePresets()
-    @ObservationIgnored var loader: ThemeFontsLoader? {
+    @PerceptionIgnored private let defaults = UserDefaults.standard
+    @PerceptionIgnored let presets: [ThemeSpec] = themePresets()
+    @PerceptionIgnored var loader: ThemeFontsLoader? {
         didSet { loadFonts() }
     }
-    @ObservationIgnored private var requested: Set<String> = []
+    @PerceptionIgnored private var requested: Set<String> = []
 
     private(set) var active: ThemeSpec
     private(set) var saved: [ThemeSpec]

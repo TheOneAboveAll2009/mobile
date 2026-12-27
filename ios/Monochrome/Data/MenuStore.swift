@@ -1,6 +1,6 @@
 import Foundation
 import MonochromeCore
-import Observation
+import Perception
 import SwiftUI
 
 struct BlockedItem: Identifiable, Hashable {
@@ -38,7 +38,7 @@ extension EnvironmentValues {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class MenuStore {
     static let shared = MenuStore()
 
@@ -46,8 +46,8 @@ final class MenuStore {
     private(set) var albums: [BlockedItem] = []
     private(set) var tracks: [BlockedItem] = []
     private(set) var pins: [Pin] = []
-    @ObservationIgnored var slot: PlaylistSlot?
-    @ObservationIgnored private var core: MonoCore?
+    @PerceptionIgnored var slot: PlaylistSlot?
+    @PerceptionIgnored private var core: MonoCore?
     private var trackIds: Set<String> = []
     private var albumIds: Set<String> = []
     private var artistIds: Set<String> = []
